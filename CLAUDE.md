@@ -237,7 +237,7 @@ caches only.
 
 ## Active Task
 
-**Branch `feat/fresh-prices`, committed locally, NOT pushed:** commodity prices extended from
+**NOTHING IN FLIGHT.** Pushed 2026-12-27 from `feat/fresh-prices`: commodity prices extended from
 2024-12 to 2026-11 and refreshed monthly from now on; cross-map skill scored on every point.
 Result: still 0 of 7 links pass, every stance WATCH. Soybeans moved WEAK to NONE although it
 beats its null (p=0.006): Granger fires at 0 of 24 lags. **Owner may want to look at that rule;
