@@ -150,7 +150,7 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **34 tests**, no network |
+| `tests/test_core.py` | **35 tests**, no network |
 | `scripts/check_pages.py` | Opens all 14 pages in Chrome; fails on a missing menu, text under 3:1 contrast, zero-width charts or JS errors. **Run it before every push** |
 | `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
 | `scripts/refresh_data.py` | Chains ingest→process in order; `DATE_CACHES` regression gate |
@@ -163,7 +163,7 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 34 tests pass; deploy live and healthy.
+- **All 14 pages build**; 35 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
@@ -248,12 +248,6 @@ the tag alone gives the landing map and Monitor series zero width at 390 px.
 **Phase 4 (same):** `BOKEH_RESOURCES=cdn` in the Dockerfile (7.7 MB → 2.4 MB first visit),
 social preview tags, Space card tags, fresh screenshots.
 
-**Before pushing: rebuild the SST cache from one ERSST download.** The local raw file is
-the November release (ends 2026-10); the 2026-11 column came from the December cron. NOAA
-revised Sep and Oct in between, so those two map months read low (Oct box mean +3.07 against
-+3.23). `ersst_fetcher.py --no-cache` after removing the raw file fixes it; the monthly cron
-would too. Then add a test that recent box means match `roni.parquet` within 0.02.
-
 **Owner decisions outstanding:**
 - Pink Sheet: World Bank now links a newer workbook (modified 2026-12-02) under a new
   document id. Same publisher, so a replacement, not a splice, but it reruns every verdict.
@@ -309,6 +303,11 @@ Use `setup_page()`, and never call `pn.extension` from a page.
 ### The Space cannot be recreated for free
 New Docker Spaces need a paid plan and this account is on the free one. Do not delete,
 duplicate or pause it. Test locally with `scripts/check_pages.py` before pushing.
+
+### NOAA revises recent ERSST months, so never mix two downloads
+Between the November and December 2026 releases the Oct Niño-3.4 box mean moved from +3.07
+to +3.23. The map and RONI caches must come from the same raw file;
+`test_map_and_roni_come_from_the_same_ersst_release` fails if they do not.
 
 ### Panel's Plotly pane drops `go.Frame`
 Animate from the server with `DiscretePlayer`. Keep it under 100 stops, since the handle is

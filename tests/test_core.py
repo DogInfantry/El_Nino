@@ -722,6 +722,21 @@ def test_sst_cache_holds_the_player_windows() -> None:
     assert (cache["date"] == pd.Timestamp(f"{cached[-1]}-01")).all()
 
 
+def test_map_and_roni_come_from_the_same_ersst_release() -> None:
+    """NOAA revises recent months, so caches built from two downloads disagree quietly:
+    the map once held an Oct 2026 box mean of +3.07 while RONI used the revised +3.23."""
+    page = _page("02_global_map")
+    roni = pd.read_parquet(_ROOT / "data" / "cache" / "roni.parquet").set_index("date")
+    checked = 0
+    for month in page.MONTHS[-23:]:
+        ts = pd.Timestamp(f"{month}-01")
+        if ts in roni.index and pd.notna(roni.loc[ts, "nino34_anom"]):
+            box = page._nino34_mean(page.sst_field(page.GRID, month))
+            assert abs(box - roni.loc[ts, "nino34_anom"]) < 0.02, f"{month}: {box:+.3f}"
+            checked += 1
+    assert checked >= 12
+
+
 def test_map_compares_the_same_month_of_each_event() -> None:
     from ersst_fetcher import LANDMARK_YEARS, window_months
 
