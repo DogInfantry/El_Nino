@@ -237,16 +237,13 @@ caches only.
 
 ## Active Task
 
-Phases 1 and 2 of the plan approved 2026-12-27 (readability, menu, NOAA polling, wrong
-claims, new map) are live.
+**NOTHING IN FLIGHT.** All four phases of the plan approved 2026-12-27 are live: readability,
+menu, NOAA polling and corrected claims; the map player; phone layout, shareable URLs, click-
+through and unified hover; CDN scripts, link previews, Space tags and fresh screenshots. All
+14 live pages passed `scripts/check_pages.py --base` at desktop and phone size. Every preview
+tag points at `el-nino-green.vercel.app/assets/preview.png`, so keep that file and domain.
 
-**Phases 3 and 4 are on branch `feat/first-impressions`, committed locally, NOT pushed**
-(it contains `feat/phone-links-hover`). Phase 3: phone layout, clickable landing map,
-shareable URLs, unified hover, range buttons. Phase 4: `BOKEH_RESOURCES=cdn` (7.7 MB to
-2.4 MB on a first visit), link-preview tags on every page and the front door, Space card
-tags and thumbnail, fresh screenshots. After the push, run `scripts/check_pages.py --base`
-on the live host and confirm `el-nino-green.vercel.app/assets/preview.png` loads: every
-preview tag points at it.
+Watch the 2027-01-06 refresh: the first cron run to write the wide SST cache.
 
 **Owner decisions outstanding:**
 - Pink Sheet: World Bank now links a newer workbook (modified 2026-12-02) under a new
