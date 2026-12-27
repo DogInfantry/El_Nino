@@ -139,7 +139,7 @@ That "misattribution guard", showing the *computed* verdict instead of an assert
 |:-:|------|------|
 | **00** | **Macro Risk Desk** (landing) | Command-bar terminal: Niño-3.4 gauge · ONI trajectory · forecast cone · **ENSO Exposure Index** choropleth · most-exposed leaderboard · **causal-test strip** |
 | **01** | ENSO Monitor | Live ONI **+ RONI** dual series (1950–present), gauge, live NOAA advisory badge, **weekly Niño-3.4 nowcast** (~1-week lag), CSV export |
-| **02** | Global SST Map | ERSSTv5 2°×2° anomaly grids, flat + orthographic globe, teleconnection zones, optional **EM-DAT disaster bubbles** (±6 mo of the displayed field, sized by people affected) |
+| **02** | Global SST Map | ERSSTv5 2°×2° anomalies on a Pacific-centred map or globe, played month by month through 2025–26 and four landmark El Niños, with a minus-1997 or minus-2015 view; teleconnection zones in El Niño months only; optional **EM-DAT disaster bubbles** (±6 mo of the displayed field, sized by people affected) |
 | **03** | Forecast | SARIMA + LSTM + ensemble fan chart, CI bands, ACC-vs-lead skill, **observed-vs-forecast check** (live weekly SST beside the ensemble's nearest month), **analog panel**, the nearest historical ENSO states by z-scored state vector, with their forward ONI paths |
 | **04** | Sector Impact | Detrended lag-correlation heatmap, ONI × 71 commodities, lags 0–24 mo |
 | **05** | Causation Explorer | Live **Granger + CCM**, both directions, plain-language verdict |
@@ -180,7 +180,7 @@ Both tests run on **linearly detrended** (not differenced, because differencing 
 
 - **Surrogate significance** (Ebisuzaki phase randomization, 500 draws per link): the observed ρ is scored against surrogates that keep the ONI's amplitude spectrum, meaning its annual cycle, persistence and smoothness, and randomize only the Fourier phases. `CAUSAL` and `MODERATE` now additionally require `p < 0.05`; a link that can't beat its own seasonal null is capped at `WEAK` whatever its ρ, and an untested link (`p = NaN`) fails the gate rather than passing it.
 
-The live explorer on page 05 does **not** run surrogates, because 500 extra cross-map passes per commodity is a precompute cost rather than a page-load cost, so its verdicts use the pre-surrogate rules and are exploratory. The landing strip carries the gated ones.
+The live charts on page 05 do **not** run surrogates, because 500 extra cross-map passes per commodity is a precompute cost rather than a page-load cost. That page leads with the surrogate-tested verdict, the same one as the landing strip, and labels the live reading beneath it as exploratory.
 
 ---
 
@@ -369,7 +369,7 @@ Panel/Bokeh is a long-running WebSocket server, so the app ships as a **Docker S
 | Source | Provider | Module | Auth |
 |:-------|:---------|:-------|:----:|
 | [ONI ASCII feed](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | NOAA CPC | `oni_fetcher.py` | None |
-| [Weekly Niño-3.4 SST anomaly](https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for) | NOAA CPC | `weekly_nino34.py`, read **live at page load**; the parquet snapshot is only the offline fallback | None |
+| [Weekly Niño-3.4 SST anomaly](https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for) | NOAA CPC | `weekly_nino34.py`, **re-read every 30 minutes** by the running desk; the parquet snapshot is only the offline fallback | None |
 | [ENSO Diagnostic Discussion (PDF)](https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.pdf) | NOAA CPC / IRI | `advisory_fetcher.py` | None |
 | [Pink Sheet, monthly commodities](https://www.worldbank.org/en/research/commodity-markets) | World Bank | `pink_sheet.py` | None |
 | [ERSSTv5 netCDF grids](https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/) | NOAA NCEI | `ersst_fetcher.py` | None |

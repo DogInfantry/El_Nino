@@ -50,8 +50,8 @@ The **Macro Risk Desk** opens by default:
 
 - live NOAA CPC Niño-3.4 and ONI gauge, 24-month trajectory, and an Ensemble
   (SARIMA plus LSTM) 12-month forecast cone;
-- a **weekly Niño-3.4 nowcast** fetched live on every page load, about one week
-  behind. The ONI is a 3-month mean labelled by its *centre* month, so a fully
+- a **weekly Niño-3.4 nowcast** re-read from NOAA every 30 minutes, about one
+  week behind. The ONI is a 3-month mean labelled by its *centre* month, so a fully
   current value reads about two months old, and the nowcast shows where SST
   actually is. It is a different quantity from the ONI, one week rather than a
   3-month mean, so it is never scored against ONI's ±0.5 °C thresholds, and a

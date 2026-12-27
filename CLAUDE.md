@@ -102,15 +102,15 @@ caches only.
 ### Dashboard
 | File | Role |
 |------|------|
-| `dashboard/theme.py` | Palette (`COLORS`), `plotly_dark_layout()`, `style_figure()`, loaders (`load_oni`, `load_phases`, `load_commodities`, `CACHE_DIR`) |
+| `dashboard/theme.py` | Palette (`COLORS`), `plotly_dark_layout()`, `style_figure()`, loaders, **`setup_page()`** (dark theme + `BASE_CSS`; every page calls it instead of `pn.extension`), **`NAV` / `nav_html()`** (the menu, inserted on every page by `app.py`) |
 | `dashboard/region_template.py` | Generic region shell. **`stance_from_cache()` / `_apply_stance()` overlay computed stances**; `_horizon_txt()` renders lag 0 as "contemporaneous" and lag 24 as "24 mo (window edge)" |
-| `dashboard/components/oni_gauge.py` · `timeseries.py` · `globe_layer.py` | Gauge, ONI series + event shading, ERSST Scattergeo |
+| `dashboard/components/oni_gauge.py` · `timeseries.py` · `globe_layer.py` | Gauge, ONI series + event shading, SST map (`go.Contour` plane, Scattergeo globe) |
 | `dashboard/pages/00_landing.py` | Landing — command bar, exposure choropleth, leaderboard, causation strip (Option A honest verdicts) |
 | `dashboard/pages/01_enso_monitor.py` | ONI/RONI cards, gauge, series, advisory badge, weekly nowcast card |
-| `dashboard/pages/02_global_map.py` | ERSST anomaly globe, month slider, flat/ortho toggle |
+| `dashboard/pages/02_global_map.py` | SST anomaly player (current event + 1982/1997/2015/2023), minus-1997 / minus-2015 view, Pacific-centred plane or globe, zones in El Niño months only |
 | `dashboard/pages/03_forecast.py` | Fan chart, skill-vs-lead, observed-vs-forecast nowcast, **analog panel** (`build_analog_chart`, `_analog_card`) |
 | `dashboard/pages/04_sector_impact.py` | Altair lag heatmap, ranked bar |
-| `dashboard/pages/05_causation.py` | Live Granger + CCM per commodity |
+| `dashboard/pages/05_causation.py` | Leads with the surrogate-tested verdict from `landing_verdicts.parquet`; live Granger + CCM charts below are labelled exploratory |
 | `dashboard/pages/06_historical.py` | Per-event cards since 1950 |
 | `dashboard/pages/07_india.py` | India deep-dive. **Every number reads from a cache**, including this season's ENSO and IOD. Never type a current figure into it |
 | `dashboard/pages/08_seasia.py` | SE Asia (palm oil); ENSO-phase composite = second misattribution example |
@@ -123,7 +123,7 @@ caches only.
 | `data/ingest/_common.py` | `cache_path`, `is_fresh`, `save_parquet`, `get_session` |
 | `data/ingest/oni_fetcher.py` | CPC ASCII ONI → `oni.parquet` |
 | `data/ingest/advisory_fetcher.py` | Live CPC/IRI ENSO Diagnostic Discussion PDF |
-| `data/ingest/ersst_fetcher.py` | ERSSTv5 netCDF → anomaly grids |
+| `data/ingest/ersst_fetcher.py` | ERSSTv5 netCDF → **wide int8 table**: one row per ocean cell (60S–60N), one `YYYY-MM` column per month in tenths of °C, plus a constant `date` the freshness checks need |
 | `data/ingest/pink_sheet.py` | World Bank Pink Sheet → `commodities.parquet` |
 | `data/ingest/weekly_nino34.py` | CPC **weekly** Niño-3.4; live read at page load, parquet fallback |
 | `data/ingest/monsoon_fetcher.py` | IMD 36-subdivision monthly (1901–2017). Superseded for all-India; kept for provenance |
@@ -150,8 +150,9 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **28 tests**, no network |
-| `app.py` | Entry point; `_ROUTE` maps 14 pages; mounts `dashboard/api.py` via `extra_patterns` |
+| `tests/test_core.py` | **34 tests**, no network |
+| `scripts/check_pages.py` | Opens all 14 pages in Chrome; fails on a missing menu, text under 3:1 contrast, zero-width charts or JS errors. **Run it before every push** |
+| `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
 | `scripts/refresh_data.py` | Chains ingest→process in order; `DATE_CACHES` regression gate |
 | `Dockerfile` · `requirements-space.txt` | HF Space (serve-only deps) |
 | `requirements.txt` | Full deps incl. `imdlib==0.1.21` (offline only) |
@@ -162,7 +163,7 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 28 tests pass; deploy live and healthy.
+- **All 14 pages build**; 34 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
@@ -185,8 +186,8 @@ caches only.
   (verified `RUNNING`, all routes 200, `docs/` present on the Space).
 
 ### Key analytical results as of 2026-08-07 (regime/haircut updated 2026-11-04)
-- Regime: **VERY STRONG EL NIÑO · 2026 · STRENGTHENING** (ONI +2.46 ASO; weekly
-  Niño-3.4 +3.33 4-wk). Sep/Oct 2026 caches were silently stuck at AMJ +0.98, see
+- Regime (2026-12-27): **VERY STRONG EL NIÑO · 2026** (ONI +2.73 SON, the highest on
+  record; weekly Niño-3.4 +3.52 4-wk). Sep/Oct 2026 caches were silently stuck at AMJ +0.98, see
   the `is_fresh()` gotcha. Conviction haircut now **inactive** (+0.91 < 1.0).
 - **Analogs no longer use the DMI** (`analog-v2`, 2026-11-06), so they track the ONI
   month. PSL's HadISST DMI held them 2 months behind and showed no hindcast value;
@@ -216,9 +217,8 @@ caches only.
 ### Not done ❌ / deliberately deferred
 - **`mcp_server.py` never built.** The API half of Phase 4 shipped; the MCP half
   did not. Do not describe it as existing.
-- **CSS consolidation.** Ten f-string `raw_css` blocks with conflicting definitions
-  (`.enso-card` has three paddings; `.chip` means two things). Needs a session
-  where visual QA is the whole job, since the only check is looking at it.
+- **CSS consolidation, half done.** `.enso-*` rules live once in `theme.BASE_CSS`; the
+  page-only blocks remain, and `.chip` still means two things.
 - **`emdat_disasters.parquet` is not in `data/cache/`.** The bubble overlay is
   code-complete but dark; page 02 degrades cleanly to no bubbles. Manual export
   required, by the data owner's terms.
@@ -236,17 +236,38 @@ caches only.
 
 ## Active Task
 
-**NOTHING IN FLIGHT. Working tree clean, synced with `origin/master`.**
+**Branch `feat/readable-desk-and-map`, committed locally, NOT pushed** (pushing `master`
+deploys). Phases 1 and 2 of the plan approved 2026-12-27: readability, menu, NOAA polling,
+wrong claims, new map.
 
-The copy and credibility pass is committed: `docs/ABOUT.md` single-sourcing,
-stale-claim corrections, em dash removal, the nav fix, and three `theme.py` fixes.
+**Phase 3 (approved in outline, not started):** landing map click-through, URL state
+(`location.sync`, validate incoming values), unified hover and range buttons, full-width
+Sector Impact charts, phone layout. The viewport tag and the mobile CSS must ship together:
+the tag alone gives the landing map and Monitor series zero width at 390 px.
+
+**Phase 4 (same):** `BOKEH_RESOURCES=cdn` in the Dockerfile (7.7 MB → 2.4 MB first visit),
+social preview tags, Space card tags, fresh screenshots.
+
+**Before pushing: rebuild the SST cache from one ERSST download.** The local raw file is
+the November release (ends 2026-10); the 2026-11 column came from the December cron. NOAA
+revised Sep and Oct in between, so those two map months read low (Oct box mean +3.07 against
++3.23). `ersst_fetcher.py --no-cache` after removing the raw file fixes it; the monthly cron
+would too. Then add a test that recent box means match `roni.parquet` within 0.02.
+
+**Owner decisions outstanding:**
+- Pink Sheet: World Bank now links a newer workbook (modified 2026-12-02) under a new
+  document id. Same publisher, so a replacement, not a splice, but it reruns every verdict.
+- The landing's cross-map ρ is scored on 200 random points and is mostly sampling noise
+  (Robusta shows 0.34, the tested value is 0.04). All-points scoring is stable; a trial kept
+  all seven links WEAK.
+- No LICENSE file, though the copy says open source.
 
 ---
 
 ## Next Steps (ordered)
 
-1. **CSS consolidation.** Collapse the ten `raw_css` blocks into one shared
-   stylesheet. Budget a whole session; the only verification is visual.
+1. **Phases 3 and 4** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
+   remaining page-only blocks can fold in as they are touched.
 2. **`web/` front door.** It shows 4 of 14 pages, predates the "no link survives"
    result, and ships no Open Graph tags. First thing a recruiter sees.
 3. **Decide the Brazil question.** Either add `Coffee, Arabica` to
@@ -278,6 +299,20 @@ stale-claim corrections, em dash removal, the nav fix, and three `theme.py` fixe
 ---
 
 ## Gotchas
+
+### `:host` in `raw_css` styles every component, not the page
+Panel injects `raw_css` into each component's shadow root. `:host { background }` painted a
+page-coloured box inside every card, and text colour set on `body` never arrives: without
+`theme="dark"` Panel writes near-black labels, which shipped for months behind HTTP 200s.
+Use `setup_page()`, and never call `pn.extension` from a page.
+
+### The Space cannot be recreated for free
+New Docker Spaces need a paid plan and this account is on the free one. Do not delete,
+duplicate or pause it. Test locally with `scripts/check_pages.py` before pushing.
+
+### Panel's Plotly pane drops `go.Frame`
+Animate from the server with `DiscretePlayer`. Keep it under 100 stops, since the handle is
+misplaced beyond that, and update one persistent `pane.object` so zoom survives.
 
 ### Commit authorship
 Author **DogInfantry**, **never** a `Co-Authored-By: Claude` trailer. See the hard

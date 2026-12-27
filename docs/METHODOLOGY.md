@@ -119,19 +119,21 @@ An untested link does not pass. A missing or failed surrogate run leaves `p = Na
 gate treats that as failure, so a silent error downgrades rather than promotes.
 
 **Current results: none of the seven links survives. Every one is `WEAK · confounded`.**
-Palm oil and Wheat were `MODERATE` before the surrogate gate and no longer are (`p = 0.152`
-and `p = 0.473`). The most instructive case is Robusta: it carries the **highest** raw
-`ρ = 0.32` on the board and the **worst** `p = 0.976`, against a null averaging `ρ = 0.23`
-on its own. The number previously quoted as this desk's strongest causal evidence is
-indistinguishable from chance. Only Soybeans beats its null (`p = 0.020`), and it fails
-Granger entirely (0 of 24 lags), so it stays `WEAK`.
+The figures here are from the December 2026 refresh; the landing strip carries the current
+ones. Palm oil and Wheat were `MODERATE` before the surrogate gate and no longer are
+(`p = 0.17` and `p = 0.42`). The most instructive case is Robusta: it carries the **highest**
+raw `ρ = 0.34` on the board and the **worst** `p = 0.97`, against a null averaging
+`ρ = 0.23` on its own. The number previously quoted as this desk's strongest causal evidence is
+indistinguishable from chance. Only Soybeans beats its null (`p = 0.024`), and
+Granger fires on just 1 of its 24 lags, so it stays `WEAK`.
 
-Granger over-detects (palm fires on 13 of 24 lags), CCM declines to confirm it, and the
+Granger over-detects (palm fires on 14 of 24 lags), CCM declines to confirm it, and the
 surrogate test now declines to confirm CCM, which is the whole reason all three are run.
 
-The live explorer on page 05 does **not** run surrogates: 500 extra cross-map passes per
-commodity is a precompute cost, not a page-load cost. Its verdicts use the pre-surrogate
-rules and are exploratory; the landing strip carries the gated ones.
+The live charts on page 05 do **not** run surrogates: 500 extra cross-map passes per
+commodity is a precompute cost, not a page-load cost. That page therefore leads with the
+surrogate-tested verdict from the same cache as the landing strip, and labels the live
+reading beneath it as exploratory.
 
 ---
 
