@@ -239,7 +239,7 @@ caches only.
 
 ## Active Task
 
-**Branch `feat/track-record`, committed locally, NOT pushed:** the public track record
+**NOTHING IN FLIGHT.** Pushed 2026-12-27 from `feat/track-record`: the public track record
 (`data/process/track_record.py`, two append-only CSVs, page 14). First reading: the ensemble
 ONI forecast was too low in 12 of 12 results from 3 forecasts, mean miss 0.97 °C against 1.21
 for "no change", inside its 90% range 4 times of 12. Published as is.
