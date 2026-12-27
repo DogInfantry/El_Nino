@@ -236,9 +236,9 @@ caches only.
 
 ## Active Task
 
-**Branch `feat/readable-desk-and-map`, committed locally, NOT pushed** (pushing `master`
-deploys). Phases 1 and 2 of the plan approved 2026-12-27: readability, menu, NOAA polling,
-wrong claims, new map.
+**NOTHING IN FLIGHT.** Phases 1 and 2 of the plan approved 2026-12-27 (readability, menu,
+NOAA polling, wrong claims, new map) are merged and live; all 14 live pages passed
+`scripts/check_pages.py --base https://doginfantry-enso-macro-risk-desk.hf.space`.
 
 **Phase 3 (approved in outline, not started):** landing map click-through, URL state
 (`location.sync`, validate incoming values), unified hover and range buttons, full-width
