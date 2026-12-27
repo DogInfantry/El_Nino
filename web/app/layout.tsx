@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   title: `${title}: El Niño commodity risk, causally tested`,
   description,
   alternates: { canonical: "/" },
+  // Search Console ownership. Public by design; removing it un-verifies the site.
+  verification: { google: "8nIC4IylYyqSa1laSOxZYBM9Jf4IEO5KvVal7q3tcWs" },
   openGraph: {
     type: "website",
     url: "/",
