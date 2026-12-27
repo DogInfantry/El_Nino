@@ -2,9 +2,8 @@
 
 ERSSTv5 (NOAA, 2°x2°, monthly, 1854-present) is free and needs no auth. The raw
 netCDF is ~150 MB so it lives in gitignored ``data/raw/``; this module computes
-anomalies against a 1991–2020 climatology and persists only a small tidy parquet
-of selected month snapshots (the latest month plus landmark El Niño peaks) for
-the dashboard's time slider.
+anomalies against a 1991–2020 climatology and persists only the months the map's
+player steps through: the current event window plus the landmark El Niños.
 
 Data source (free, no auth)
 ---------------------------
@@ -12,9 +11,14 @@ https://downloads.psl.noaa.gov/Datasets/noaa.ersst.v5/sst.mnmean.nc
 
 Output
 ------
-``data/cache/sst_anomaly_grids.parquet`` with columns:
-    date (datetime64) · lat · lon (−180..180) · sst_anom (°C)
-NaN (land) cells are dropped. Longitudes are wrapped to [−180, 180] for deck.gl.
+``data/cache/sst_anomaly_grids.parquet``, one row per ocean cell, 60°S–60°N:
+    date (datetime64, constant: the newest month) · lat · lon (−180..180) ·
+    one int8 column per month, named ``YYYY-MM``, in tenths of a degree C
+
+Wide and int8 because this file is committed every month. Old month columns are
+byte-identical between refreshes, so git stores about 10 KB per refresh for five times
+the months the previous long table held at 60 KB. ``date`` is there for the two checks
+that read a cache's vintage: ``refresh_data.cache_dates`` and ``source_registry``.
 """
 
 from __future__ import annotations
@@ -23,7 +27,6 @@ import argparse
 import logging
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import xarray as xr
 
@@ -36,8 +39,9 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw"
 RAW_FILE = RAW_DIR / "ersst_v5_sst.mnmean.nc"
 
 CLIM_BASE = ("1991-01-01", "2020-12-31")
-# Landmark El Niño peak months to include for the time slider (plus latest).
-LANDMARK_MONTHS = ["1982-12", "1997-12", "2015-12", "2023-12"]
+# Each landmark contributes its onset year and the year after.
+LANDMARK_YEARS = (1982, 1997, 2015, 2023, 2026)
+LAT_LIMIT = 60  # poleward cells are mostly sea ice, whose anomaly reads as a flat zero
 
 
 def download_raw(*, max_age_days: float = 30.0) -> Path:
@@ -58,54 +62,47 @@ def download_raw(*, max_age_days: float = 30.0) -> Path:
     return RAW_FILE
 
 
-def _wrap_longitude(df: pd.DataFrame) -> pd.DataFrame:
-    """Wrap 0..360 longitudes to −180..180 for deck.gl."""
-    df = df.copy()
-    df["lon"] = ((df["lon"] + 180) % 360) - 180
-    return df
+def window_months(latest: pd.Timestamp) -> list[str]:
+    """Every month the player offers, oldest first, as ``YYYY-MM``.
+
+    The current window opens the January before the latest month's year, so the quiet
+    months ahead of an onset stay in view and it rolls forward by itself.
+    """
+    spans = [(y, pd.Timestamp(y + 1, 12, 1)) for y in LANDMARK_YEARS]
+    spans.append((latest.year - 1, latest))
+    months = {f"{m:%Y-%m}" for y, end in spans
+              for m in pd.date_range(f"{y}-01-01", min(end, latest), freq="MS")}
+    return sorted(months)
 
 
-def build_anomaly_grids(path: Path | None = None) -> pd.DataFrame:
-    """Compute anomaly grids for the latest + landmark months as tidy long df."""
-    path = path or RAW_FILE
-    ds = xr.open_dataset(path)
-    sst = ds["sst"]
-
-    clim = (
-        sst.sel(time=slice(*CLIM_BASE)).groupby("time.month").mean("time")
-    )
-    anom = sst.groupby("time.month") - clim
-
-    # Resolve the months we want (landmarks that exist + the latest available).
-    wanted: list[pd.Timestamp] = []
-    times = pd.DatetimeIndex(ds["time"].values)
-    for m in LANDMARK_MONTHS:
-        ts = pd.Timestamp(m)
-        if times.min() <= ts <= times.max():
-            wanted.append(times[times.get_indexer([ts], method="nearest")[0]])
-    wanted.append(times[-1])  # latest
-    wanted = sorted(set(wanted))
-
-    frames: list[pd.DataFrame] = []
-    for ts in wanted:
-        grid = anom.sel(time=ts)
-        df = grid.to_dataframe(name="sst_anom").reset_index()
-        df = df[["lat", "lon", "sst_anom"]].dropna(subset=["sst_anom"])
-        df = _wrap_longitude(df)
-        df.insert(0, "date", pd.Timestamp(ts).normalize())
-        frames.append(df)
-        logger.info("Anomaly grid %s: %d ocean cells", pd.Timestamp(ts).date(), len(df))
-
-    out = pd.concat(frames, ignore_index=True)
-    out["sst_anom"] = out["sst_anom"].astype("float32").round(2)
-    out["lat"] = out["lat"].astype("float32")
-    out["lon"] = out["lon"].astype("float32")
-    ds.close()
+def encode_wide(fields: dict[str, pd.Series]) -> pd.DataFrame:
+    """``{YYYY-MM: anomaly indexed by (lat, lon)}`` -> the wide int8 cache table."""
+    wide = pd.DataFrame(fields).dropna()
+    # int8 tenths hold ±12.7 °C; the 60S-60N field has stayed within -7.6..+6.6 since 1950.
+    out = (wide * 10).round().clip(-127, 127).astype("int8").reset_index()
+    out["lat"] = out["lat"].astype("int8")
+    out["lon"] = ((out["lon"] + 180) % 360 - 180).astype("int16")
+    out = out.sort_values(["lat", "lon"], ignore_index=True)
+    out.insert(0, "date", pd.Timestamp(f"{max(fields)}-01"))
     return out
 
 
+def build_anomaly_grids(path: Path | None = None) -> pd.DataFrame:
+    """Compute the player's anomaly fields as the wide cache table."""
+    with xr.open_dataset(path or RAW_FILE) as ds:
+        sst = ds["sst"].where(abs(ds["lat"]) <= LAT_LIMIT, drop=True)
+        clim = sst.sel(time=slice(*CLIM_BASE)).groupby("time.month").mean("time")
+        times = pd.DatetimeIndex(ds["time"].values)
+        fields = {}
+        for month in window_months(times[-1].normalize().replace(day=1)):
+            ts = pd.Timestamp(f"{month}-01")
+            anom = sst.sel(time=ts, method="nearest") - clim.sel(month=ts.month)
+            fields[month] = anom.to_series().dropna()
+    return encode_wide(fields)
+
+
 def get_sst_grids(*, use_cache: bool = True, max_age_days: float = 30.0) -> pd.DataFrame:
-    """Return the tidy anomaly grids, building from raw netCDF if needed."""
+    """Return the wide anomaly table, building from raw netCDF if needed."""
     out_path = CACHE_DIR / "sst_anomaly_grids.parquet"
     if use_cache and is_fresh(out_path, max_age_days):
         logger.info("Using fresh SST grid cache: %s", out_path)
@@ -113,7 +110,7 @@ def get_sst_grids(*, use_cache: bool = True, max_age_days: float = 30.0) -> pd.D
     download_raw(max_age_days=max_age_days)
     grids = build_anomaly_grids()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    grids.to_parquet(out_path, index=False)
+    grids.to_parquet(out_path, index=False, compression="zstd", compression_level=19)
     return grids
 
 
@@ -127,9 +124,11 @@ def main() -> None:
         format="%(levelname)s %(name)s: %(message)s",
     )
     grids = get_sst_grids(use_cache=not args.no_cache)
-    print(f"SST anomaly grids: {len(grids):,} rows")
-    print(f"Months: {sorted(grids['date'].dt.strftime('%Y-%m').unique())}")
-    print(f"Anomaly range: {grids['sst_anom'].min():+.1f} … {grids['sst_anom'].max():+.1f} °C")
+    months = [c for c in grids.columns if c not in ("date", "lat", "lon")]
+    values = grids[months]
+    print(f"SST anomaly grids: {len(grids):,} ocean cells x {len(months)} months")
+    print(f"Months: {months[0]} … {months[-1]}")
+    print(f"Anomaly range: {values.min().min() / 10:+.1f} … {values.max().max() / 10:+.1f} °C")
     print(f"Saved: {CACHE_DIR / 'sst_anomaly_grids.parquet'}")
 
 

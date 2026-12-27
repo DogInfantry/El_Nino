@@ -1,14 +1,13 @@
-"""Global SST-anomaly map with ENSO teleconnection zones (Plotly geo).
+"""Global SST-anomaly map with ENSO teleconnection zones (Plotly).
 
-Renders the ERSSTv5 anomaly grid as a colored ocean field on a dark globe,
-overlaid with the Niño-3.4 monitoring box and curated El Niño teleconnection
-impact zones (typical dry / wet tendencies). Plotly Scattergeo is used rather
-than deck.gl/pydeck because it is self-contained (no basemap tiles/token),
-server-renderable for verification, and integrates cleanly with Panel; a pydeck
-variant is a straightforward drop-in if a 3-D extruded look is wanted.
+Two views of one ERSSTv5 anomaly field: a Pacific-centred contour plane, and an
+orthographic globe turned to face the Pacific. The plane is ``go.Contour`` rather than
+the 11k-marker Scattergeo it replaced because the month player redraws it every step:
+about 60 ms in the browser against 240 ms. Neither uses WebGL, so both export through
+kaleido and can be checked headless.
 
 Teleconnection zones are *probabilistic tendencies* (modulated by IOD/MJO), not
-guarantees — surfaced as a caveat on the page.
+guarantees, and describe El Niño only — the page draws them for El Niño months alone.
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -48,72 +48,113 @@ TELECONNECTIONS: list[dict] = [
 ]
 
 IMPACT_COLORS = {"dry": COLORS["el_nino"], "wet": COLORS["la_nina"]}
+LAND = "#222838"
+
+# Fixed for every month and for the difference view, so two frames can be compared by
+# colour. At ±2.5 °C three quarters of the Niño-3.4 box was one flat maroon in Nov 2026.
+SST_LIMIT = 5.0
+
+# The plane runs east from 20°E, a seam that splits neither the Pacific nor the Americas.
+_WEST = 20
+LATS = np.arange(-60, 61, 2)
+LONS = np.arange(_WEST, _WEST + 360, 2)
 
 
-def _rect(lat0, lat1, lon0, lon1) -> tuple[list[float], list[float]]:
-    """Return (lons, lats) tracing a closed rectangle."""
-    lons = [lon0, lon1, lon1, lon0, lon0]
-    lats = [lat0, lat0, lat1, lat1, lat0]
-    return lons, lats
+def plane_lon(lon: float) -> float:
+    """Longitude in −180..180 → the plane's 20..380 axis."""
+    return _WEST + (lon - _WEST) % 360
 
 
-def build_sst_map(
-    grid: pd.DataFrame,
-    *,
-    projection: str = "natural earth",
-    show_zones: bool = True,
-) -> go.Figure:
-    """Build the global SST-anomaly map for a single month's ``grid``."""
-    fig = go.Figure()
+def sst_field(grid: pd.DataFrame, month: str) -> np.ndarray:
+    """One month of the cache as a (lat, lon) array in °C, NaN over land."""
+    z = np.full((LATS.size, LONS.size), np.nan)
+    rows = np.searchsorted(LATS, grid["lat"])
+    cols = (((grid["lon"] - _WEST) % 360) // 2).astype(int)
+    z[rows, cols] = grid[month].to_numpy() / 10.0
+    return z
 
-    fig.add_trace(go.Scattergeo(
-        lon=grid["lon"], lat=grid["lat"], mode="markers",
-        marker=dict(
-            size=7, color=grid["sst_anom"], colorscale="RdBu", reversescale=True,
-            cmin=-2.5, cmax=2.5, opacity=1.0, line=dict(width=0),
-            colorbar=dict(title="SST anom (°C)", thickness=14, len=0.65,
-                          tickfont=dict(color=COLORS["text"]),
-                          title_font=dict(color=COLORS["muted"])),
-        ),
-        name="SST anomaly", hoverinfo="lon+lat+text",
-        text=[f"{v:+.1f}°C" for v in grid["sst_anom"]],
-    ))
 
-    if show_zones:
-        for z in TELECONNECTIONS:
-            lons, lats = _rect(z["lat0"], z["lat1"], z["lon0"], z["lon1"])
-            color = IMPACT_COLORS[z["impact"]]
-            fig.add_trace(go.Scattergeo(
-                lon=lons, lat=lats, mode="lines",
-                line=dict(color=color, width=2.4),
-                name=z["name"], hoverinfo="name", showlegend=False,
-            ))
+def _colorbar(title: str) -> dict:
+    lim = int(SST_LIMIT)
+    ticks = [-lim, -3, -1, 0, 1, 3, lim]
+    text = [f"≤−{lim}", "−3", "−1", "0", "+1", "+3", f"≥+{lim}"]
+    return dict(title=dict(text=title, font=dict(color=COLORS["muted"], size=12)),
+                thickness=12, len=0.86, tickvals=ticks, ticktext=text,
+                tickfont=dict(color=COLORS["text"], size=11))
 
-    # Niño-3.4 monitoring box (teal, dashed outline).
+
+def _plane(z: np.ndarray, show_zones: bool, bar_title: str) -> go.Figure:
+    # Repeat the first column at the far edge so the field closes at 20°E.
+    fig = go.Figure(go.Contour(
+        x=np.append(LONS, _WEST + 360), y=LATS, z=np.hstack([z, z[:, :1]]), colorscale="RdBu", reversescale=True,
+        zmin=-SST_LIMIT, zmax=SST_LIMIT, line_width=0,
+        contours=dict(start=-SST_LIMIT, end=SST_LIMIT, size=0.5),
+        colorbar=_colorbar(bar_title), name="",
+        hovertemplate="%{z:+.1f} °C<extra></extra>"))
+
+    zones = TELECONNECTIONS if show_zones else []
+    for zone in zones:
+        fig.add_shape(type="rect", x0=plane_lon(zone["lon0"]), x1=plane_lon(zone["lon1"]),
+                      y0=zone["lat0"], y1=zone["lat1"],
+                      line=dict(color=IMPACT_COLORS[zone["impact"]], width=2, dash="dash"))
+    if zones:
+        # "dry"/"wet" in words too: the box colours double as the SST scale's colours.
+        fig.add_trace(go.Scatter(
+            x=[(plane_lon(t["lon0"]) + plane_lon(t["lon1"])) / 2 for t in zones],
+            y=[(t["lat0"] + t["lat1"]) / 2 for t in zones],
+            mode="text", text=[t["impact"] for t in zones],
+            hovertext=[t["name"] for t in zones], hovertemplate="%{hovertext}<extra></extra>",
+            textfont=dict(color=COLORS["text"], size=12, shadow="0 0 4px #000, 0 0 4px #000"),
+            showlegend=False))
+
     b = NINO34_BOX
-    lons, lats = _rect(b["lat0"], b["lat1"], b["lon0"], b["lon1"])
-    fig.add_trace(go.Scattergeo(
-        lon=lons, lat=lats, mode="lines", line=dict(color=COLORS["teal"], width=2),
-        name="Niño-3.4 box", hoverinfo="name", showlegend=False,
-    ))
+    fig.add_shape(type="rect", x0=plane_lon(b["lon0"]), x1=plane_lon(b["lon1"]),
+                  y0=b["lat0"], y1=b["lat1"], line=dict(color=COLORS["teal"], width=2.5))
 
-    fig.update_geos(
-        projection_type=projection, bgcolor=COLORS["bg"],
-        showland=True, landcolor="#222838",
-        showocean=True, oceancolor="#070a12",
-        showcoastlines=True, coastlinecolor="rgba(138,148,166,0.55)",
-        showframe=False, lakecolor="#070a12",
-        showcountries=True, countrycolor="rgba(138,148,166,0.18)",
-    )
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",  # inherit the card, do not repaint the page
-        font=dict(family=FONT_FAMILY, color=COLORS["text"]),
-        margin=dict(l=0, r=0, t=10, b=0), height=520,
-    )
+    fig.update_xaxes(range=[_WEST, _WEST + 360], constrain="domain", showgrid=False,
+                     zeroline=False, tickvals=[60, 120, 180, 240, 300, 360],
+                     ticktext=["60°E", "120°E", "180°", "120°W", "60°W", "0°"])
+    fig.update_yaxes(range=[-60, 60], scaleanchor="x", constrain="domain", showgrid=False,
+                     zeroline=False, tickvals=[-60, -30, 0, 30, 60],
+                     ticktext=["60°S", "30°S", "Eq", "30°N", "60°N"])
+    fig.update_layout(plot_bgcolor=LAND, margin=dict(l=48, r=10, t=40, b=30))
     return fig
 
 
-def _rgba(hex_color: str, alpha: float) -> str:
-    h = hex_color.lstrip("#")
-    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    return f"rgba({r},{g},{b},{alpha})"
+def _globe(z: np.ndarray, show_zones: bool, bar_title: str) -> go.Figure:
+    rows, cols = np.where(~np.isnan(z))
+    values = z[rows, cols]
+    fig = go.Figure(go.Scattergeo(
+        lon=LONS[cols], lat=LATS[rows], mode="markers", name="",
+        marker=dict(size=11, color=values, colorscale="RdBu", reversescale=True,
+                    cmin=-SST_LIMIT, cmax=SST_LIMIT, line=dict(width=0),
+                    colorbar=_colorbar(bar_title)),
+        hovertemplate="%{marker.color:+.1f} °C<extra></extra>", showlegend=False))
+    boxes = [(t, IMPACT_COLORS[t["impact"]], t["name"])
+             for t in (TELECONNECTIONS if show_zones else [])]
+    for box, color, name in [*boxes, (NINO34_BOX, COLORS["teal"], "Niño-3.4 box")]:
+        fig.add_trace(go.Scattergeo(
+            lon=[box["lon0"], box["lon1"], box["lon1"], box["lon0"], box["lon0"]],
+            lat=[box["lat0"], box["lat0"], box["lat1"], box["lat1"], box["lat0"]],
+            mode="lines", line=dict(color=color, width=2.4), name=name,
+            hoverinfo="name", showlegend=False))
+    fig.update_geos(
+        projection_type="orthographic", projection_rotation=dict(lon=-150, lat=0),
+        bgcolor="rgba(0,0,0,0)", showland=True, landcolor=LAND,
+        showocean=True, oceancolor="#070a12", showlakes=False, showframe=False,
+        showcoastlines=True, coastlinecolor="rgba(138,148,166,0.55)")
+    fig.update_layout(margin=dict(l=0, r=0, t=40, b=0))
+    return fig
+
+
+def build_sst_map(z: np.ndarray, *, globe: bool = False, show_zones: bool = True,
+                  title: str = "", bar_title: str = "SST anom (°C)") -> go.Figure:
+    """Draw one field from :func:`sst_field`, or the difference of two."""
+    fig = (_globe if globe else _plane)(z, show_zones, bar_title)
+    fig.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)", height=520,
+        font=dict(family=FONT_FAMILY, color=COLORS["text"]),
+        title=dict(text=title, x=0.01, y=0.98, yanchor="top", font=dict(size=17)),
+        # Constant, so a zoom survives the next month instead of snapping back.
+        uirevision="globe" if globe else "plane")
+    return fig

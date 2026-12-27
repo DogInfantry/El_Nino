@@ -652,6 +652,137 @@ def test_emdat_parser_handles_both_export_vintages() -> None:
         raise AssertionError("a missing EM-DAT export should raise")
 
 
+def _page(stem: str):
+    """Import a dashboard page by file, since page names start with a digit."""
+    import importlib.util
+
+    sys.path.insert(0, str(_ROOT / "dashboard"))
+    spec = importlib.util.spec_from_file_location(
+        f"page_{stem}", _ROOT / "dashboard" / "pages" / f"{stem}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_menu_reaches_every_page() -> None:
+    """Thirteen pages once had no way back to the desk."""
+    sys.path.insert(0, str(_ROOT))
+    from app import _ROUTE
+    from theme import NAV, nav_html
+
+    slugs = [slug for group in NAV for _, slug in group]
+    assert sorted(slugs) == sorted(_ROUTE.values()), "a page is missing from the menu"
+    for slug in slugs:
+        assert nav_html(slug).count("aria-current") == 1
+        assert f"href='/{slug}' aria-current" in nav_html(slug)
+
+
+def test_live_feed_keeps_the_last_good_reading() -> None:
+    from app import poll_live
+
+    latest: dict = {}
+    assert not poll_live(latest, {"weekly": lambda: 3.6, "advisory": lambda: None})
+    assert latest == {"weekly": 3.6}
+    poll_live(latest, {"weekly": lambda: None, "advisory": lambda: "El Niño Advisory"})
+    assert latest == {"weekly": 3.6, "advisory": "El Niño Advisory"}
+
+    # The real source must report failure, not hand back the older committed snapshot:
+    # one failed poll used to move the desk from 16 Dec back to 25 Nov.
+    import weekly_nino34 as w
+
+    real = w.fetch_weekly
+    try:
+        w.fetch_weekly = lambda **k: (_ for _ in ()).throw(OSError("NOAA down"))
+        assert w.live_weekly() is None
+        assert w.latest_weekly() == w.snapshot_weekly() is not None
+    finally:
+        w.fetch_weekly = real
+
+
+def test_sst_cache_holds_the_player_windows() -> None:
+    """Wide int8 months, plus the one date column the freshness checks read."""
+    from ersst_fetcher import encode_wide, window_months
+
+    months = window_months(pd.Timestamp("2026-11-01"))
+    assert len(months) == 4 * 24 + 23 and months[-1] == "2026-11"
+    assert "2025-01" in months and "2024-12" in months and "1999-01" not in months
+    assert window_months(pd.Timestamp("2027-01-01"))[-1] == "2027-01"
+    assert "2026-01" in window_months(pd.Timestamp("2028-01-01")), "2026 event dropped"
+
+    cells = pd.MultiIndex.from_tuples([(0, 190), (2, 358)], names=["lat", "lon"])
+    wide = encode_wide({"2026-10": pd.Series([3.14, -0.26], cells),
+                        "2026-11": pd.Series([20.0, 0.0], cells)})
+    assert wide["lon"].tolist() == [-170, -2] and wide["2026-10"].tolist() == [31, -3]
+    assert wide["2026-11"].tolist() == [127, 0], "clipped, not wrapped to a cold anomaly"
+
+    cache = pd.read_parquet(_ROOT / "data" / "cache" / "sst_anomaly_grids.parquet")
+    cached = [c for c in cache.columns if c not in ("date", "lat", "lon")]
+    assert cached == window_months(pd.Timestamp(f"{cached[-1]}-01"))
+    assert (cache[cached].dtypes == "int8").all()
+    assert (cache["date"] == pd.Timestamp(f"{cached[-1]}-01")).all()
+
+
+def test_map_compares_the_same_month_of_each_event() -> None:
+    from ersst_fetcher import LANDMARK_YEARS, window_months
+
+    page = _page("02_global_map")
+    assert page.LANDMARK_YEARS == LANDMARK_YEARS
+    for newest, first, second in (("2026-11", "2025–26", "2023–24"),
+                                  ("2027-06", "2026–27", "2023–24"),
+                                  ("2028-01", "2027–28", "2026–27")):
+        windows = page._windows(window_months(pd.Timestamp(f"{newest}-01")))
+        assert list(windows)[:2] == [first, second]
+        assert all(len(w) <= 24 for w in windows.values())
+    year = {k: page._onset_year(w) for k, w in page.WINDOWS.items()}
+    assert year["1997–98"] == 1997 and year["2015–16"] == 2015
+
+    if page.MONTHS[-1] < "2028":
+        assert year[next(iter(year))] == 2026
+    figure_caption = page.build_map(page.MONTHS[-1], page.WINDOWS[next(iter(year))], 1997)[1]
+    here, there, gap = (float(v.replace("−", "-")) for v in
+                        re.findall(r"<b>([+−][\d.]+) °C</b>", figure_caption))
+    assert round(here - there, 2) == gap, "the caption's own subtraction must add up"
+
+    w = page.WINDOWS["2015–16"]
+    assert page.reference_month("2015-11", w, 1997) == "1997-11"
+    assert page.reference_month("2016-03", w, 1997) == "1998-03"
+    assert page.reference_month("2015-11", w, 2015) is None, "an event minus itself"
+    # The newest SST month outruns the ONI, so it borrows the latest ONI row and says so.
+    row, exact = page._phase_at("2099-01")
+    assert not exact and row.name == page.PHASES.index[-1]
+    # Zones describe El Niño: Dec 1997 draws them, Dec 1998 (La Niña) must not.
+    nino, _ = page.build_map("1997-12", page.WINDOWS["1997–98"])
+    nina, caption = page.build_map("1998-12", page.WINDOWS["1997–98"])
+    assert len(nino.layout.shapes) == 10 and len(nina.layout.shapes) == 1
+    assert "hidden" in caption
+
+
+def test_la_ninas_are_not_billed_for_el_nino_losses() -> None:
+    page = _page("06_historical")
+    for _, ev in page.EVENTS.iterrows():
+        html = page._card(ev)
+        if ev["phase"] == "La Nina":
+            assert "$" not in html, f"{ev['start']:%Y} La Niña carries an El Niño bill"
+        peak = page._roni_peak(ev)
+        span = page._RONI[page._RONI["date"].between(ev["start"], ev["end"])]["roni"]
+        if peak is not None:
+            assert peak == (span.max() if ev["phase"] == "El Nino" else span.min())
+
+
+def test_causation_page_leads_with_the_tested_verdict() -> None:
+    """It once headlined "Evidence supports ONI → Wheat" over a surrogate p of 0.42."""
+    page = _page("05_causation")
+    fwd = pd.DataFrame({"p_value": [0.001] * 24})  # everything the live pass can offer
+    ccm = pd.DataFrame({"direction": ["ONI->target"] * 2 + ["target->ONI"] * 2,
+                        "lib_size": [50, 800] * 2, "rho": [0.1, 0.9, 0.1, 0.1]})
+    for name, key in page.VERDICT_KEY.items():
+        row = page.VERDICTS[page.VERDICTS["commodity"] == key].iloc[0]
+        html = page._verdict(fwd, ccm, name, 0.05)
+        assert row["verdict"] in html and "Evidence supports" not in html
+        assert f"p = {row['ccm_p']:.3f}" in html
+    assert "UNTESTED" in page._verdict(fwd, ccm, "Coffee, Arabica", 0.05)
+
+
 def _run() -> None:
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     for t in tests:
