@@ -227,6 +227,30 @@ a snapshot of the committed cache, and the live values are on the desk itself.
 
 ---
 
+## Track record
+
+Every monthly forecast and price lean is appended to `data/cache/record_calls.csv` when it is
+made, and to `record_outcomes.csv` once its month is known. The Track Record page is computed
+from those two files.
+
+- **Entries are never edited.** The writer opens the files for append only, and the tests
+  compare them with the committed version.
+- **One entry per new month of data.** Re-running the pipeline adds nothing, so there is no
+  choosing the best of several attempts.
+- **No calls about the past.** A month whose ONI was already public on the day of the forecast
+  is left out.
+- **ONI is scored against the first value the desk saw.** NOAA revises it; a score that moves
+  afterwards is not a record. The comparison is "no change", the ONI at the time of the call.
+- **Prices are scored once, 6 months on, for every commodity.** One horizon was fixed before
+  any result was known. A `WATCH` is not a call: its lean is logged to show whether the causal
+  gate was right to hold it back.
+- **Forecasts made together are not independent.** The page always gives the number of separate
+  forecasts and ENSO events beside the number of results.
+- **The first four entries were recovered from this repository's history**, by replaying each
+  commit under the same rules (`track_record.py --recover`). The page links each one.
+
+---
+
 ## Data cutoffs and label conventions
 
 - **The ONI is labelled by its centre month.** It is a 3-month running mean, so CPC's newest

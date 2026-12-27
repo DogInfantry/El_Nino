@@ -51,7 +51,7 @@ NAV: tuple[tuple[tuple[str, str], ...], ...] = (
      ("CAUSATION", "05_causation"), ("HISTORY", "06_historical")),
     (("INDIA", "07_india"), ("SE ASIA", "08_seasia"), ("BRAZIL", "11_brazil"),
      ("AUSTRALIA", "12_australia"), ("PERU", "13_peru")),
-    (("METHOD", "09_methodology"), ("STATUS", "10_status")),
+    (("RECORD", "14_record"), ("METHOD", "09_methodology"), ("STATUS", "10_status")),
 )
 
 

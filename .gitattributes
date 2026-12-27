@@ -1,0 +1,2 @@
+# Append-only text files: a changed line ending would look like an edited record.
+data/cache/record_*.csv text eol=lf

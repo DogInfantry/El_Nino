@@ -1,5 +1,5 @@
 """Single entry point for the ENSO Macro Risk Desk: serves the landing at the
-site ROOT ("/") with the other thirteen pages at their own routes.
+site ROOT ("/") with the other fourteen pages at their own routes.
 
 `panel serve dashboard/pages/*.py` puts every app at /<stem> and shows a Bokeh
 directory listing at "/". This launcher instead maps the landing to "/" so the
@@ -47,6 +47,7 @@ _ROUTE = {
     "11_brazil": "11_brazil",
     "12_australia": "12_australia",
     "13_peru": "13_peru",
+    "14_record": "14_record",
 }
 
 

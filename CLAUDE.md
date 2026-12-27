@@ -115,6 +115,7 @@ caches only.
 | `dashboard/pages/07_india.py` | India deep-dive. **Every number reads from a cache**, including this season's ENSO and IOD. Never type a current figure into it |
 | `dashboard/pages/08_seasia.py` | SE Asia (palm oil); ENSO-phase composite = second misattribution example |
 | `dashboard/pages/09_methodology.py` | **NEW.** Renders `docs/METHODOLOGY.md` directly (no second copy) |
+| `dashboard/pages/14_record.py` | Track record. Every sentence with a number is computed |
 | `dashboard/pages/10_status.py` | **NEW.** Source freshness table; leads with "Behind", not "Age" |
 
 ### Data ingestion
@@ -142,6 +143,7 @@ caches only.
 | `data/process/exposure_index.py` | `REGISTRY`, `EXPOSURE_VERSION`, `index=100*(0.5C+0.5E)` |
 | `data/process/landing_causation.py` | Verdicts. Emits classes `causal` / `mod` / `weak` / `none` |
 | `data/process/positioning.py` | **NEW.** Computed stances: signed peak-lag r × ENSO state, causal gate, conviction haircut, `OVERRIDES` |
+| `data/process/track_record.py` | Appends each month's calls and settled outcomes to `record_calls.csv` / `record_outcomes.csv`; `scored()`, `oni_summary()`. `--recover` replays git history |
 | `data/process/analogs.py` | **NEW.** Nearest historical states (Euclidean, z-scored) + forward ONI paths |
 
 ### Other
@@ -150,10 +152,10 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **42 tests**, no network |
+| `tests/test_core.py` | **46 tests**, no network |
 | `scripts/take_screenshots.py` | Retakes the README and front-door screenshots and draws `preview.png`, the link-preview card |
-| `scripts/check_pages.py` | Opens all 14 pages in Chrome; at desktop and phone size; fails on a missing menu, text under 3:1 contrast, zero-width charts, sideways scrolling or JS errors. **Run it before every push** |
-| `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
+| `scripts/check_pages.py` | Opens all 15 pages in Chrome; at desktop and phone size; fails on a missing menu, text under 3:1 contrast, zero-width charts, sideways scrolling or JS errors. **Run it before every push** |
+| `app.py` | Entry point; `_ROUTE` maps 15 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
 | `scripts/refresh_data.py` | Chains ingest→process in order; `DATE_CACHES` regression gate |
 | `Dockerfile` · `requirements-space.txt` | HF Space (serve-only deps) |
 | `requirements.txt` | Full deps incl. `imdlib==0.1.21` (offline only) |
@@ -164,7 +166,7 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 42 tests pass; deploy live and healthy.
+- **All 15 pages build**; 46 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
@@ -237,7 +239,12 @@ caches only.
 
 ## Active Task
 
-**NOTHING IN FLIGHT.** Pushed 2026-12-27 from `feat/fresh-prices`: commodity prices extended from
+**Branch `feat/track-record`, committed locally, NOT pushed:** the public track record
+(`data/process/track_record.py`, two append-only CSVs, page 14). First reading: the ensemble
+ONI forecast was too low in 12 of 12 results from 3 forecasts, mean miss 0.97 °C against 1.21
+for "no change", inside its 90% range 4 times of 12. Published as is.
+
+Pushed 2026-12-27 from `feat/fresh-prices`: commodity prices extended from
 2024-12 to 2026-11 and refreshed monthly from now on; cross-map skill scored on every point.
 Result: still 0 of 7 links pass, every stance WATCH. Soybeans moved WEAK to NONE although it
 beats its null (p=0.006): Granger fires at 0 of 24 lags. **Owner may want to look at that rule;
@@ -291,6 +298,11 @@ Watch the 2027-01-06 refresh: the first cron run to write the wide SST cache.
 ---
 
 ## Gotchas
+
+### The track record files are append-only
+Never edit, reorder or regenerate `data/cache/record_*.csv`, and never re-run `--recover` over
+them. A wrong entry stays, with a note on the page. Tests pin the recovered rows by hash and
+compare the rest with `HEAD`. Rules are published in `docs/METHODOLOGY.md`.
 
 ### `:host` in `raw_css` styles every component, not the page
 Panel injects `raw_css` into each component's shadow root. `:host { background }` painted a

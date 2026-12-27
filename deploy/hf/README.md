@@ -35,7 +35,7 @@ Index), **ERSSTv5 sea surface temperature grids**, the **World Bank Pink Sheet**
 commodity database, and **IMD 0.25° gridded rainfall** area-weighted across
 1901–2024. It then runs a **dual model forecasting engine** (SARIMA plus a
 PyTorch LSTM) and a **causal inference engine** (Granger causality, Convergent
-Cross Mapping, and phase-randomized surrogate significance) across **fourteen
+Cross Mapping, and phase-randomized surrogate significance) across **fifteen
 interactive pages**, in a dark, data-dense terminal UI. **No API keys are
 required to start.**
 
@@ -86,7 +86,7 @@ The **Macro Risk Desk** opens by default:
 Granger and CCM) · `06` Historical Events · `07` India deep-dive (ENSO×IOD →
 monsoon) · `08` SE Asia deep-dive (palm oil) · `09` Methodology · `10` Source
 Status · `11` Brazil deep-dive (Arabica) · `12` Australia deep-dive (wheat) ·
-`13` Peru deep-dive (fishmeal).
+`13` Peru deep-dive (fishmeal) · `14` Track Record.
 
 ## API
 

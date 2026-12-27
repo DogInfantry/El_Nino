@@ -36,7 +36,7 @@ Index), **ERSSTv5 sea surface temperature grids**, the **World Bank Pink Sheet**
 commodity database, and **IMD 0.25° gridded rainfall** area-weighted across
 1901–2024. It then runs a **dual model forecasting engine** (SARIMA plus a
 PyTorch LSTM) and a **causal inference engine** (Granger causality, Convergent
-Cross Mapping, and phase-randomized surrogate significance) across **fourteen
+Cross Mapping, and phase-randomized surrogate significance) across **fifteen
 interactive pages**, in a dark, data-dense terminal UI. **No API keys are
 required to start.**
 

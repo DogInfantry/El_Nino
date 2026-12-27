@@ -62,6 +62,8 @@ STEPS = [
     # Needs both the ONI and the ancillary indices; raises if an index lags too far.
     ("Analog months",             "data/process/analogs.py"),
     ("India ENSO x IOD engine",  "data/process/enso_flavor_iod.py"),
+    # After every input it logs, before the tests that check nothing old was touched.
+    ("Track record (append-only)", "data/process/track_record.py"),
     ("Unit tests (sanity gate)", "tests/test_core.py"),
 ]
 

@@ -927,6 +927,118 @@ def test_landing_headline_says_which_test_failed() -> None:
     assert "does not beat" in fails and "Not one of the 1" in fails
 
 
+def test_track_record_history_is_untouched() -> None:
+    """A track record that can be edited is not one."""
+    import hashlib
+    import subprocess
+
+    recovered = {"record_calls.csv": (168, "cc91d3c2db190ed447e2f21780ff3e95bb2635b049df03eeb9467bf8b6be79dc"),
+                 "record_outcomes.csv": (7, "fbbfdf95bf17e774551cc34690fa217774582f9724c5f1cb959d6b1b02411751")}
+    for name, (count, digest) in recovered.items():
+        lines = (_ROOT / "data" / "cache" / name).read_text(encoding="utf-8").splitlines()
+        start = "\n".join(lines[:count]).encode()
+        assert hashlib.sha256(start).hexdigest() == digest, f"{name}: old rows changed"
+        try:
+            git = subprocess.run(["git", "-C", str(_ROOT), "show", f"HEAD:data/cache/{name}"],
+                                 capture_output=True)
+        except OSError:
+            continue  # no git here; the digest above still holds
+        if git.returncode == 0:
+            committed = git.stdout.decode("utf-8").splitlines()
+            assert lines[:len(committed)] == committed, f"{name}: a committed row changed"
+
+
+def _record_inputs(origin: str, level: float) -> tuple:
+    start = pd.Timestamp(origin)
+    ahead = pd.date_range(start + pd.DateOffset(months=1), periods=12, freq="MS")
+    oni = pd.Series(level, pd.date_range("2026-01-01", start, freq="MS"))
+    forecasts = pd.DataFrame({"date": ahead, "mean": 1.0, "lower": 0.5, "upper": 1.5,
+                              "level": 90, "model": "Ensemble"})
+    stances = pd.DataFrame({"commodity": ["Cocoa", "Cocoa"], "impact": [-0.2, -0.2],
+                            "badge": "● WATCH", "date": start})
+    prices = pd.DataFrame({"date": pd.date_range("2026-01-01", "2027-12-01", freq="MS"),
+                           "commodity": "Cocoa", "price": 5.0})
+    return oni, forecasts, stances, prices
+
+
+def test_track_record_appends_once_and_keeps_first_values() -> None:
+    import tempfile
+
+    import track_record as tr
+
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        oni, forecasts, stances, prices = _record_inputs("2026-05-01", 1.0)
+        made = pd.Timestamp("2026-07-10")
+        now = prices[prices["date"] < "2026-07-01"]
+        assert tr.record(made, oni, forecasts, stances, now, folder=folder)[0] == 13
+        before = (folder / tr.CALLS).read_bytes()
+        # The same month again, with a different forecast: nothing is added or replaced.
+        again = forecasts.assign(mean=9.0)
+        assert tr.record(made, oni, again, stances, now, folder=folder) == (0, 0)
+        assert (folder / tr.CALLS).read_bytes() == before
+
+        # Next month: new rows go after the old ones, and June settles at +1.40.
+        oni, forecasts, stances, prices = _record_inputs("2026-06-01", 1.4)
+        tr.record(pd.Timestamp("2026-08-10"), oni, forecasts, stances, prices, folder=folder)
+        assert (folder / tr.CALLS).read_bytes().startswith(before)
+        # NOAA revises June afterwards. The score does not move.
+        tr.record(pd.Timestamp("2026-09-10"), oni + 0.3, forecasts, stances, prices, folder=folder)
+        out = tr.load(tr.OUTCOMES, folder)
+        june = out[(out["kind"] == "oni") & (out["target"] == "2026-06-01")]
+        assert june["value"].tolist() == [1.4]
+
+
+def test_track_record_leaves_out_months_already_public() -> None:
+    """June's ONI is published in early August, so a forecast made then is not a forecast."""
+    import track_record as tr
+
+    oni, forecasts, _, _ = _record_inputs("2026-05-01", 1.0)
+    on_time = tr.oni_calls(forecasts, oni, pd.Timestamp("2026-07-31"))
+    late = tr.oni_calls(forecasts, oni, pd.Timestamp("2026-08-06"))
+    assert on_time["target"].min() == pd.Timestamp("2026-06-01") and len(on_time) == 12
+    assert late["target"].min() == pd.Timestamp("2026-07-01") and len(late) == 11
+
+    # Prices published late: lean from the newest month there is, rather than logging nothing.
+    _, _, stances, prices = _record_inputs("2026-05-01", 1.0)
+    row = tr.price_calls(stances, prices[prices["date"] <= "2026-05-01"], pd.Timestamp("2026-07-10"))
+    assert row["target"].tolist() == [pd.Timestamp("2026-11-01")]
+
+
+def test_track_record_scoring_and_headline() -> None:
+    import track_record as tr
+
+    day = pd.Timestamp("2026-07-10")
+    base = dict(made_on=day, origin=pd.Timestamp("2026-05-01"), source="live")
+    calls = pd.DataFrame([
+        dict(base, kind="oni", model="Ensemble", subject="ONI", target="2026-06-01", value=1.0,
+             lower=0.5, upper=1.5, baseline=0.9),
+        dict(base, kind="oni", model="Ensemble", subject="ONI", target="2026-07-01", value=1.0,
+             lower=0.5, upper=1.5, baseline=0.9),
+        dict(base, kind="oni", model="Ensemble", subject="ONI", target="2026-08-01", value=1.0,
+             lower=0.5, upper=1.5, baseline=0.9),
+        dict(base, kind="price", model="WATCH", subject="Cocoa", target="2026-12-01",
+             value=-0.2, lower=None, upper=None, baseline=5.0)])[tr.CALL_COLUMNS]
+    outcomes = pd.DataFrame([("oni", "ONI", "2026-06-01", 1.2, day),
+                             ("oni", "ONI", "2026-07-01", 1.8, day),
+                             ("price", "Cocoa", "2026-12-01", 4.0, day)],
+                            columns=tr.OUTCOME_COLUMNS)
+    rows = tr.scored(calls, outcomes)
+    s = tr.oni_summary(rows)
+    assert (s["n"], s["low"], s["inside"], s["forecasts"]) == (2, 2, 1, 1), "pending not counted"
+    assert abs(s["miss"] - 0.5) < 1e-9 and abs(s["no_change"] - 0.6) < 1e-9
+    price = rows[rows["kind"] == "price"].iloc[0]
+    assert price["right"] and abs(price["move"] + 0.2) < 1e-9, "leaned down, fell 20%"
+
+    page = _page("14_record")
+    assert "too low <b>every time</b>" in page.lead(s, 1) and "better" in page.lead(s, 1)
+    assert "too high" in page.lead({**s, "low": 0}, 1)
+    assert "1 times out of 2" not in page.lead({**s, "low": 1}, 1)
+    assert "worse" in page.lead({**s, "miss": 0.9}, 1)
+    assert "No forecast" in page.lead(None, 0)
+    assert "1 of 1" in page.price_lead(rows[rows["kind"] == "price"])
+
+
 def _run() -> None:
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     for t in tests:

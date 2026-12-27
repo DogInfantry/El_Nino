@@ -18,7 +18,7 @@
 
 ### **▶ [Open the live dashboard →](https://huggingface.co/spaces/DogInfantry/enso-macro-risk-desk)**
 
-**[Live Demo](https://huggingface.co/spaces/DogInfantry/enso-macro-risk-desk) · [The Moat](#-the-moat-causal-rigor) · [Screenshots](#-screenshots) · [14 Pages](#-the-fourteen-pages) · [Methodology](docs/METHODOLOGY.md) · [API](#-machine-readable-api) · [Resources](docs/RESOURCES.md) · [Run It](#-run-it-locally) · [Deploy](#-deployment) · [FAQ](#-faq)**
+**[Live Demo](https://huggingface.co/spaces/DogInfantry/enso-macro-risk-desk) · [The Moat](#-the-moat-causal-rigor) · [Screenshots](#-screenshots) · [15 Pages](#-the-fifteen-pages) · [Methodology](docs/METHODOLOGY.md) · [API](#-machine-readable-api) · [Resources](docs/RESOURCES.md) · [Run It](#-run-it-locally) · [Deploy](#-deployment) · [FAQ](#-faq)**
 
 </div>
 
@@ -38,7 +38,7 @@ Index), **ERSSTv5 sea surface temperature grids**, the **World Bank Pink Sheet**
 commodity database, and **IMD 0.25° gridded rainfall** area-weighted across
 1901–2024. It then runs a **dual model forecasting engine** (SARIMA plus a
 PyTorch LSTM) and a **causal inference engine** (Granger causality, Convergent
-Cross Mapping, and phase-randomized surrogate significance) across **fourteen
+Cross Mapping, and phase-randomized surrogate significance) across **fifteen
 interactive pages**, in a dark, data-dense terminal UI. **No API keys are
 required to start.**
 
@@ -133,7 +133,7 @@ That "misattribution guard", showing the *computed* verdict instead of an assert
 
 ---
 
-## 🗂️ The Fourteen Pages
+## 🗂️ The Fifteen Pages
 
 | # | Page | What it does |
 |:-:|------|------|
@@ -151,6 +151,7 @@ That "misattribution guard", showing the *computed* verdict instead of an assert
 | **11** | 🇧🇷 Brazil deep-dive | Arabica; the honest **no-trade** region. The phase composite hints at an El Niño premium, the lag profile finds almost nothing, and its peak sits on the window edge |
 | **12** | 🇦🇺 Australia deep-dive | Wheat; the drought is real and the **price sign is inverted**: correct physics, wrong instrument |
 | **13** | 🇵🇪 Peru deep-dive | Fishmeal; the original El Niño and the desk's **best near-miss**: the most Granger support on the desk, and a surrogate p that still misses 0.05 |
+| **14** | 📒 Track Record | Every forecast and price lean the desk has committed, scored against what happened. Append-only, dated by git commit, misses included |
 
 **916 ENSO months · 42 events detected · 71 commodities · 2°×2° global SST grids from 1854 · 124 years of gridded Indian monsoon · 12-month forecast horizon · zero API keys required.**
 
