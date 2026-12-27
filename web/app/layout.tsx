@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { FAQ } from "./faq";
 
 // The description below is the canonical one-liner from docs/ABOUT.md, gated by
 // tests/test_core.py::test_about_copy_is_single_sourced. Edit it there, not here.
@@ -10,8 +11,9 @@ const description =
 export const metadata: Metadata = {
   // Preview images need an absolute URL; this is the base they resolve against.
   metadataBase: new URL("https://el-nino-green.vercel.app"),
-  title,
+  title: `${title}: El Niño commodity risk, causally tested`,
   description,
+  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "/",
@@ -30,10 +32,46 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      name: title,
+      description,
+      url: "https://doginfantry-enso-macro-risk-desk.hf.space/",
+      image: "https://el-nino-green.vercel.app/assets/preview.png",
+      applicationCategory: "FinanceApplication",
+      operatingSystem: "Any",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      author: { "@type": "Person", name: "Anklesh Rawat", url: "https://github.com/DogInfantry" },
+      sameAs: [
+        "https://github.com/DogInfantry/El_Nino",
+        "https://huggingface.co/spaces/DogInfantry/enso-macro-risk-desk",
+      ],
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: FAQ.map(({ q, a }) => ({
+        "@type": "Question",
+        name: q,
+        acceptedAnswer: { "@type": "Answer", text: a },
+      })),
+    },
+  ],
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
+      </body>
     </html>
   );
 }

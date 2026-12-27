@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FAQ } from "./faq";
 
 const APP = "https://doginfantry-enso-macro-risk-desk.hf.space/";
 const API =
@@ -130,6 +131,13 @@ export default function Home() {
             <span>Granger + CCM, the misattribution guard</span>
           </div>
         </a>
+        <a className="card" href={`${APP}14_record`}>
+          <img src="/assets/record.png" alt="Track record of every forecast against the outcome" loading="lazy" />
+          <div className="label">
+            <b>Track Record</b>
+            <span>Every forecast scored, misses included</span>
+          </div>
+        </a>
         <a className="card" href={`${APP}07_india`}>
           <img src="/assets/india.png" alt="India deep dive" loading="lazy" />
           <div className="label">
@@ -138,6 +146,16 @@ export default function Home() {
           </div>
         </a>
       </div>
+
+      <h2 className="section">Questions</h2>
+      <dl className="faq">
+        {FAQ.map(({ q, a }) => (
+          <div key={q}>
+            <dt>{q}</dt>
+            <dd>{a}</dd>
+          </div>
+        ))}
+      </dl>
 
       <footer>
         <span>

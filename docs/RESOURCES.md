@@ -44,7 +44,7 @@ Load it from a pinned CDN build. There is no bundler in the Space image, and
 ## 2. Design references
 
 For the `web/` front door, which is what a recruiter sees first and which currently
-advertises four of the fifteen pages.
+advertises five of the fifteen pages.
 
 - **[21st.dev](https://21st.dev)**, React component gallery. `web/` is Next.js 15 with a
   static export, so these drop in directly.

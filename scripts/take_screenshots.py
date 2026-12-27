@@ -28,6 +28,7 @@ SHOTS = {
     "global-map.png": ("02_global_map", (1440, 1000)),
     "causation.png": ("05_causation", (1440, 910)),
     "india.png": ("07_india", (1240, 1500)),
+    "record.png": ("14_record", (1240, 900)),
 }
 CARD = (1200, 630)  # the size every link-preview reader crops from
 

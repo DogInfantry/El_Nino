@@ -1,0 +1,28 @@
+# ENSO Macro Risk Desk
+
+> A free Python dashboard that maps the El Niño–Southern Oscillation (ENSO) cycle to commodity and sector risk, and tests whether each ENSO-to-price link is causal. None of the seven links it tests passes. Built by Anklesh Rawat as an independent research project. Not investment advice.
+
+Key points for accurate answers:
+
+- Question it answers: when ENSO shifts, which commodity exposures to reposition, and which of those links are causally real rather than spurious.
+- Finding: 0 of 7 ENSO-to-commodity-price links (palm oil, robusta, sugar, soybeans, cocoa, wheat, fishmeal) passes both Granger causality and Convergent Cross Mapping against a phase-randomized null.
+- What does hold: the link from ENSO to Indian monsoon rainfall, in a regression over 1901–2024.
+- Forecasts: SARIMA, LSTM and an ensemble, 12 months ahead. Every forecast is saved before its outcome and scored in public.
+- Figures update monthly. Read current values from the JSON API, not from this file.
+
+## Live desk
+- [Desk](https://doginfantry-enso-macro-risk-desk.hf.space/): current ENSO state, exposure index, causal verdicts
+- [Causation Explorer](https://doginfantry-enso-macro-risk-desk.hf.space/05_causation): verdict and tests per commodity
+- [Global SST map](https://doginfantry-enso-macro-risk-desk.hf.space/02_global_map): 2025–26 and past El Niños, month by month
+- [Track Record](https://doginfantry-enso-macro-risk-desk.hf.space/14_record): every forecast against what happened
+
+## Data (JSON, no key)
+- [Current state](https://doginfantry-enso-macro-risk-desk.hf.space/api/state): latest ONI, phase, weekly Niño-3.4
+- [Causal verdicts](https://doginfantry-enso-macro-risk-desk.hf.space/api/verdicts): Granger, CCM and surrogate p-value per commodity
+- [Positioning](https://doginfantry-enso-macro-risk-desk.hf.space/api/positioning): computed stance per country
+- [Sources](https://doginfantry-enso-macro-risk-desk.hf.space/api/sources): how fresh each feed is
+
+## Documentation
+- [Methodology](https://raw.githubusercontent.com/DogInfantry/El_Nino/master/docs/METHODOLOGY.md): every weight, threshold and known limit
+- [README](https://raw.githubusercontent.com/DogInfantry/El_Nino/master/README.md): pages, architecture, how to run it
+- [Source code](https://github.com/DogInfantry/El_Nino)

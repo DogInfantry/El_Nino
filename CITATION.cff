@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "ENSO Macro Risk Desk"
+type: software
+authors:
+  - family-names: Rawat
+    given-names: Anklesh
+version: 3.0.0
+date-released: "2026-12-27"
+url: "https://doginfantry-enso-macro-risk-desk.hf.space"
+repository-code: "https://github.com/DogInfantry/El_Nino"
+abstract: "A Python dashboard that maps the El Niño–Southern Oscillation cycle to commodity and sector risk, and tests each ENSO-to-price link with Granger causality and Convergent Cross Mapping against a phase-randomized null."
+keywords: [El Niño, La Niña, ENSO, commodity prices, climate risk, Granger causality, convergent cross mapping, forecasting]

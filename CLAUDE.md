@@ -229,7 +229,9 @@ caches only.
   `Coffee, Arabica` entry, so page 11 is permanently UNTESTED and gated to WATCH.
   The fail-safe is working as designed; whether to add Arabica to the verdict pass
   is an open decision.
-- **`web/` advertises 4 of 14 pages.**
+- **`web/` advertises 5 of 15 pages.** Its FAQ lives in `web/app/faq.ts` and also feeds the
+  structured data; `web/public/llms.txt` is the AI-assistant entry point. Neither is on the
+  cron, so keep monthly figures out of both.
 - **New data sources evaluated, not wired.** data.gov.in Agmarknet and FRED. See
   `docs/RESOURCES.md` for endpoints, series IDs and why neither was taken.
 - **IITM AISMR dropped** — TLS chain failure, see Gotchas.
@@ -267,8 +269,7 @@ Watch the 2027-01-06 refresh: the first cron run to write the wide SST cache.
 
 1. **Owner decisions** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
    remaining page-only blocks can fold in as they are touched.
-2. **`web/` front door.** It shows 4 of 14 pages and does not mention the "no link
-   survives" result. First thing a recruiter sees.
+2. **`web/` front door.** It shows 5 of 15 pages. First thing a recruiter sees.
 3. **Decide the Brazil question.** Either add `Coffee, Arabica` to
    `landing_causation.LINKS` so page 11 can carry a verdict, or state on the page
    why it cannot. Right now it silently reads WATCH forever.

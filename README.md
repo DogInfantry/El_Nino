@@ -62,9 +62,10 @@ trade* when that is what the evidence supports.
 *The block above is the canonical text from [`docs/ABOUT.md`](docs/ABOUT.md), gated by a test. Edit it there.*
 
 **TL;DR**
+- 📒 **A public track record.** Every monthly forecast is saved before the outcome is known and scored afterwards, misses included. See the [live RECORD page](https://doginfantry-enso-macro-risk-desk.hf.space/14_record).
 - 🌍 **ENSO Exposure Index.** A world choropleth and leaderboard ranking where an ENSO swing reprices commodity and sector risk.
 - 🔬 **Causal rigor as the moat.** Granger, CCM and a phase-randomized surrogate null separate *real* ENSO→price links from spurious ones. Not one of the seven tested links survives, and that is the honest headline.
-- 📈 **12-month forecasts.** SARIMA plus LSTM ensemble, walk-forward backtested, beating persistence at all 12 leads.
+- 📈 **12-month forecasts.** SARIMA plus LSTM ensemble, walk-forward backtested, with SARIMA and the ensemble beating persistence at all 12 leads in backtest.
 - 🛰️ **Live data.** NOAA CPC ONI and the ENSO advisory fetched at runtime, ERSSTv5 SST grids, 71 World Bank commodities.
 - 🇮🇳 **Five region deep-dives.** India (ENSO × Indian Ocean Dipole → monsoon → food CPI), SE Asia (palm oil), Brazil (coffee), Australia (wheat) and Peru (fishmeal), each ending in a computed desk view, including the ones where the honest view is *no trade*.
 - 🔌 **Machine-readable.** Eight JSON endpoints under `/api` serve the same caches the pages read.
@@ -153,7 +154,7 @@ That "misattribution guard", showing the *computed* verdict instead of an assert
 | **13** | 🇵🇪 Peru deep-dive | Fishmeal; the original El Niño and the desk's **best near-miss**: the most Granger support on the desk, and a surrogate p that still misses 0.05 |
 | **14** | 📒 Track Record | Every forecast and price lean the desk has committed, scored against what happened. Append-only, dated by git commit, misses included |
 
-**916 ENSO months · 42 events detected · 71 commodities · 2°×2° global SST grids from 1854 · 124 years of gridded Indian monsoon · 12-month forecast horizon · zero API keys required.**
+**922 ENSO months · 43 events detected · 71 commodities · 2°×2° global SST grids from 1854 · 124 years of gridded Indian monsoon · 12-month forecast horizon · zero API keys required.**
 
 Positioning stances are **computed, not typed**: signed peak-lag correlation × current ENSO state, gated by the causal verdict, and haircut when the live observation diverges from the forecast. They move when the data moves, which is why this paragraph no longer quotes them. Because no price link passes the causal test, the gate currently caps every region at **WATCH**; that is the honest reading, not a placeholder. Query `/api/positioning` for the live values.
 
@@ -169,9 +170,9 @@ Two models share an identical walk-forward verification harness, scored against 
 | Model | Type | Architecture | Result |
 |-------|------|-------------|--------|
 | **SARIMA** | Statistical | statsmodels SARIMAX(2,0,1)(1,0,0,12) | Beats persistence at all 12 leads ✅ |
-| **LSTM** | Deep Learning | PyTorch, 2-layer, 64 hidden | Beats persistence at all 12 leads ✅ |
+| **LSTM** | Deep Learning | PyTorch, 2-layer, 64 hidden | Beats persistence from lead 5 on; loses at leads 1–4 |
 
-**Honest result:** SARIMA outperforms the LSTM on this short univariate ONI series. The LSTM needs ancillary indices (IOD/MJO/PDO) or spatial SST fields (CNN track) to close the gap, and framing it otherwise would misrepresent the evidence. Both models' skill (ACC) drops below the 0.5 useful-skill threshold at **6–8 months**, consistent with the ENSO spring predictability barrier.
+**Honest result:** SARIMA outperforms the LSTM on this short univariate ONI series. The LSTM needs ancillary indices (IOD/MJO/PDO) or spatial SST fields (CNN track) to close the gap, and framing it otherwise would misrepresent the evidence. Skill (ACC) drops below the 0.5 useful-skill threshold after **5 months** for the LSTM and **6** for SARIMA and the ensemble, consistent with the ENSO spring predictability barrier.
 
 ### Causation
 Both tests run on **linearly detrended** (not differenced, because differencing kills the low-frequency ENSO band) ONI vs. commodity series:
@@ -197,112 +198,12 @@ NOAA CPC · ERSSTv5 · World Bank · IMD          data/ingest/  ──►  data/
    app.py  ──►  HoloViz Panel + Plotly  ──►  00 Desk · 01 Monitor · 02 Map · 03 Forecast
                                               04 Impact · 05 Causation · 06 History · 07 India · 08 SE Asia
                                               09 Methodology · 10 Source Status · 11 Brazil
-                                              12 Australia · 13 Peru · 11 Brazil
-                                              12 Australia · 13 Peru · 11 Brazil
-                                              12 Australia · 13 Peru · 11 Brazil
-                                              12 Australia · 13 Peru · 11 Brazil
-                                              12 Australia · 13 Peru
+                                              12 Australia · 13 Peru · 14 Track Record
                                                       │
                                       Dockerfile  ──►  🤗 Hugging Face Space  (CI/CD from GitHub)
 ```
 
 The dashboard reads **parquet caches only**. The heavy ingest and forecast pipeline (PyTorch, xarray, netCDF4) runs offline, so the deployed image is lean and serves instantly.
-
----
-
-## 🔌 Machine-readable API
-
-Every number on a page is also served as JSON, so a claim can be checked rather than screenshotted. Read-only, unauthenticated, CORS open, and backed by the same parquet caches the pages read.
-
-| Endpoint | Returns |
-|---|---|
-| `/api` | Index of the endpoints below |
-| `/api/state` | Current regime, phase, stance version, and the live weekly nowcast |
-| `/api/positioning` | Computed stances per region, causal-gated |
-| `/api/exposure` | ENSO Exposure Index per region and commodity |
-| `/api/verdicts` | Granger and CCM verdicts per commodity, with surrogate p-values |
-| `/api/analogs` | Nearest historical ENSO states and their forward ONI paths |
-| `/api/sources` | Per-feed freshness, net of structural label lag |
-| `/api/skill` | Forecast skill by lead |
-| `/api/skill_variants` | Paired LSTM comparison, ONI-only against ONI plus 7 indices |
-
-A missing cache returns **503** with a hint naming the script to run, never a 500. Serialization uses `allow_nan=False`, so a NaN fails loudly instead of emitting invalid JSON, and a test asserts it.
-
-```bash
-curl -s https://doginfantry-enso-macro-risk-desk.hf.space/api/verdicts
-```
-
----
-
-## 🔌 Machine-readable API
-
-Every number on a page is also served as JSON, so a claim can be checked rather than screenshotted. Read-only, unauthenticated, CORS open, and backed by the same parquet caches the pages read.
-
-| Endpoint | Returns |
-|---|---|
-| `/api` | Index of the endpoints below |
-| `/api/state` | Current regime, phase, stance version, and the live weekly nowcast |
-| `/api/positioning` | Computed stances per region, causal-gated |
-| `/api/exposure` | ENSO Exposure Index per region and commodity |
-| `/api/verdicts` | Granger and CCM verdicts per commodity, with surrogate p-values |
-| `/api/analogs` | Nearest historical ENSO states and their forward ONI paths |
-| `/api/sources` | Per-feed freshness, net of structural label lag |
-| `/api/skill` | Forecast skill by lead |
-| `/api/skill_variants` | Paired LSTM comparison, ONI-only against ONI plus 7 indices |
-
-A missing cache returns **503** with a hint naming the script to run, never a 500. Serialization uses `allow_nan=False`, so a NaN fails loudly instead of emitting invalid JSON, and a test asserts it.
-
-```bash
-curl -s https://doginfantry-enso-macro-risk-desk.hf.space/api/verdicts
-```
-
----
-
-## 🔌 Machine-readable API
-
-Every number on a page is also served as JSON, so a claim can be checked rather than screenshotted. Read-only, unauthenticated, CORS open, and backed by the same parquet caches the pages read.
-
-| Endpoint | Returns |
-|---|---|
-| `/api` | Index of the endpoints below |
-| `/api/state` | Current regime, phase, stance version, and the live weekly nowcast |
-| `/api/positioning` | Computed stances per region, causal-gated |
-| `/api/exposure` | ENSO Exposure Index per region and commodity |
-| `/api/verdicts` | Granger and CCM verdicts per commodity, with surrogate p-values |
-| `/api/analogs` | Nearest historical ENSO states and their forward ONI paths |
-| `/api/sources` | Per-feed freshness, net of structural label lag |
-| `/api/skill` | Forecast skill by lead |
-| `/api/skill_variants` | Paired LSTM comparison, ONI-only against ONI plus 7 indices |
-
-A missing cache returns **503** with a hint naming the script to run, never a 500. Serialization uses `allow_nan=False`, so a NaN fails loudly instead of emitting invalid JSON, and a test asserts it.
-
-```bash
-curl -s https://doginfantry-enso-macro-risk-desk.hf.space/api/verdicts
-```
-
----
-
-## 🔌 Machine-readable API
-
-Every number on a page is also served as JSON, so a claim can be checked rather than screenshotted. Read-only, unauthenticated, CORS open, and backed by the same parquet caches the pages read.
-
-| Endpoint | Returns |
-|---|---|
-| `/api` | Index of the endpoints below |
-| `/api/state` | Current regime, phase, stance version, and the live weekly nowcast |
-| `/api/positioning` | Computed stances per region, causal-gated |
-| `/api/exposure` | ENSO Exposure Index per region and commodity |
-| `/api/verdicts` | Granger and CCM verdicts per commodity, with surrogate p-values |
-| `/api/analogs` | Nearest historical ENSO states and their forward ONI paths |
-| `/api/sources` | Per-feed freshness, net of structural label lag |
-| `/api/skill` | Forecast skill by lead |
-| `/api/skill_variants` | Paired LSTM comparison, ONI-only against ONI plus 7 indices |
-
-A missing cache returns **503** with a hint naming the script to run, never a 500. Serialization uses `allow_nan=False`, so a NaN fails loudly instead of emitting invalid JSON, and a test asserts it.
-
-```bash
-curl -s https://doginfantry-enso-macro-risk-desk.hf.space/api/verdicts
-```
 
 ---
 
@@ -346,7 +247,7 @@ pip install -r requirements.txt
 python data/ingest/oni_fetcher.py -v
 python data/ingest/pink_sheet.py -v
 
-# 4a. serve the whole site (landing at / plus all 13 sub-pages) via the unified entry point
+# 4a. serve the whole site (landing at / plus all 14 sub-pages) via the unified entry point
 python app.py                   # → http://localhost:5006
 
 # 4b. or serve a single page
@@ -397,6 +298,18 @@ Rigorous analysis means disclosing limits. Read before drawing conclusions.
 
 ## ❓ FAQ
 
+### Does El Niño raise commodity prices?
+Not in a way this project can prove. It tests seven ENSO-to-price links (palm oil, robusta, sugar, soybeans, cocoa, wheat and fishmeal) with Granger causality and Convergent Cross Mapping against a phase-randomized null, and **none of the seven passes**. The rainfall link is real: Indian monsoon rainfall falls about 8% per °C of Niño-3.4 warming in this project's regression over 1901–2024.
+
+### How strong is the 2026 El Niño?
+Very strong. The Oceanic Niño Index reached **+2.73 °C** for September to November 2026, the highest three-month value in NOAA's record since 1950 (as of the December 2026 update). The [Monitor page](https://doginfantry-enso-macro-risk-desk.hf.space/01_enso_monitor) shows the current reading.
+
+### How accurate are the desk's ENSO forecasts?
+So far they have run too low. As of December 2026 the ensemble was below the outcome in 12 of 12 results from three forecasts, with an average miss of 0.97 °C against 1.21 °C for assuming no change. That is one El Niño, so it is an early sign rather than a verdict. The [RECORD page](https://doginfantry-enso-macro-risk-desk.hf.space/14_record) has the live figures.
+
+### Where can I get the data?
+Free, without a key: [`/api`](https://doginfantry-enso-macro-risk-desk.hf.space/api) serves the verdicts, stances, forecast skill and current ENSO state as JSON, and every cache is in [`data/cache/`](data/cache). AI assistants can start from [`llms.txt`](https://el-nino-green.vercel.app/llms.txt).
+
 <details>
 <summary><strong>What is the ENSO Macro Risk Desk?</strong></summary>
 
@@ -406,7 +319,7 @@ It's an interactive Python dashboard that maps the El Niño–Southern Oscillati
 <details>
 <summary><strong>What is ENSO, and why does it matter for commodity markets?</strong></summary>
 
-ENSO is the dominant year-to-year driver of global climate variability. **El Niño** (ONI ≥ +0.5 °C) suppresses rainfall in Southeast Asia and Australia and enhances it on South America's west coast; **La Niña** (ONI ≤ −0.5 °C) reverses it. Because ENSO disrupts rainfall in the world's key agricultural zones, it is linked to price shocks in wheat, maize, rice, coffee, cocoa, and palm oil, typically 3–9 months after the SST anomaly peak.
+ENSO is the dominant year-to-year driver of global climate variability. **El Niño** (ONI ≥ +0.5 °C) suppresses rainfall in Southeast Asia and Australia and enhances it on South America's west coast; **La Niña** (ONI ≤ −0.5 °C) reverses it. Because it disrupts rainfall in the world's key growing regions, markets often trade it as a driver of wheat, coffee, cocoa, sugar and palm oil prices. The rainfall effect is well established. The price effect is much harder to prove, which is what this project tests.
 </details>
 
 <details>
