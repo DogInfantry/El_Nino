@@ -30,25 +30,21 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _ROOT / "data" / "process", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, load_commodities, load_oni, style_figure  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_commodities, load_oni, style_figure, setup_page  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 from granger_ccm import analyze  # noqa: E402
+from landing_causation import ALPHA as SURROGATE_ALPHA  # noqa: E402
+from positioning import VERDICT_KEY  # noqa: E402
 
 RAW_CSS = f"""
-:host, body {{ background-color: {COLORS['bg']}; color: {COLORS['text']}; }}
-.enso-card {{ background: {COLORS['surface']};
-  border: 1px solid rgba(138,148,166,0.12); border-radius: 14px; padding: 18px 20px; }}
-.enso-title {{ font-size: 26px; font-weight: 800; margin: 0; }}
-.enso-subtitle {{ color: {COLORS['muted']}; font-size: 13px; margin-top: 2px; }}
 .enso-verdict {{ font-size: 15px; line-height: 1.5; }}
-.enso-note {{ background: rgba(0,212,180,0.07); border-left: 3px solid {COLORS['teal']};
-  border-radius: 8px; padding: 12px 16px; font-size: 12px; line-height: 1.5; }}
 """
 
-pn.extension("plotly", raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=RAW_CSS)
 
 ONI = load_oni().set_index("date")["oni"].astype(float).asfreq("MS")
 COMM = load_commodities()
+VERDICTS = pd.read_parquet(CACHE_DIR / "landing_verdicts.parquet")
 ALL_COMMODITIES = sorted(COMM["commodity"].unique())
 
 
@@ -79,13 +75,13 @@ def build_granger_chart(g_fwd: pd.DataFrame, g_rev: pd.DataFrame, name: str,
                              marker=dict(size=4), name=f"{name} → ONI (reverse)",
                              hovertemplate="lag %{x}mo<br>-log10(p)=%{y:.2f}<extra></extra>"))
     fig.add_hline(y=thresh, line=dict(color=COLORS["text"], width=1, dash="dash"),
-                  annotation_text=f"p = {alpha:g}", annotation_position="right",
+                  annotation_text=f"p = {alpha:g}", annotation_position="top right",
                   annotation_font_color=COLORS["muted"], annotation_font_size=10)
-    style_figure(fig, height=320, margin=dict(l=60, r=30, t=46, b=70),
+    style_figure(fig, height=340, margin=dict(l=60, r=30, t=46, b=84),
         title=dict(text="Granger causality by lag", font=dict(size=15)),
         yaxis=dict(title="-log10(p-value)", gridcolor="rgba(138,148,166,0.12)"),
         xaxis=dict(title="Lag (months)", dtick=2),
-        legend=dict(orientation="h", yanchor="top", y=-0.2, x=0))
+        legend=dict(orientation="h", yanchor="top", y=-0.3, x=0))
     return fig
 
 
@@ -99,36 +95,56 @@ def build_ccm_chart(ccm: pd.DataFrame, name: str) -> go.Figure:
         fig.add_trace(go.Scatter(x=grp["lib_size"], y=grp["rho"], mode="lines+markers",
                                  line=dict(color=color, width=2.4), name=label,
                                  hovertemplate=label + "<br>L=%{x}: rho=%{y:.3f}<extra></extra>"))
-    style_figure(fig, height=320, margin=dict(l=60, r=30, t=46, b=70),
+    style_figure(fig, height=340, margin=dict(l=60, r=30, t=46, b=84),
         title=dict(text="Convergent Cross Mapping, skill vs library size", font=dict(size=15)),
         yaxis=dict(title="Cross-map skill ρ", gridcolor="rgba(138,148,166,0.12)"),
         xaxis=dict(title="Library size (months)"),
-        legend=dict(orientation="h", yanchor="top", y=-0.2, x=0))
+        legend=dict(orientation="h", yanchor="top", y=-0.3, x=0))
     return fig
 
 
+def _tested_verdict(name: str) -> pd.Series | None:
+    """The surrogate-tested verdict for a commodity, or None if the desk never tested it."""
+    rows = VERDICTS[VERDICTS["commodity"] == VERDICT_KEY.get(name)]
+    return None if rows.empty else rows.iloc[0]
+
+
 def _verdict(g_fwd, ccm, name, alpha) -> str:
+    """Tested verdict first, live reading second.
+
+    The live Granger + CCM pass has no surrogate null, and used to headline "Evidence
+    supports ONI → Wheat" over a link the desk's own test rejects (p = 0.42). It is still
+    shown, labelled as exploratory, because the charts below it are what it describes.
+    """
     sig = int((g_fwd["p_value"] < alpha).sum())
     fwd = ccm[ccm["direction"] == "ONI->target"].sort_values("lib_size")["rho"]
     rev = ccm[ccm["direction"] == "target->ONI"].sort_values("lib_size")["rho"]
     converges = (len(fwd) > 1 and (fwd.iloc[-1] - fwd.iloc[0]) > 0.03
                  and fwd.iloc[-1] > rev.iloc[-1])
-    if sig >= 3 and converges:
-        head, color = "Evidence supports ONI → " + name, COLORS["teal"]
-        body = (f"Granger significant at {sig}/24 lags AND CCM cross-map skill "
-                f"converges upward for ONI → {name} (and exceeds the reverse). "
-                "Both linear and nonlinear tests agree on direction.")
-    elif sig >= 3 or converges:
-        head, color = "Partial / mixed evidence for ONI → " + name, COLORS["el_nino"]
-        body = (f"Granger significant at {sig}/24 lags; CCM convergence "
-                f"{'present' if converges else 'weak/absent'}. Linear and nonlinear "
-                "tests disagree: treat as suggestive, not conclusive.")
+    n_lags = len(g_fwd)
+    live = (f"Granger significant at {sig}/{n_lags} lags; CCM cross-map skill "
+            f"{'rises with library size and exceeds the reverse' if converges else 'does not converge forward'}.")
+
+    tested = _tested_verdict(name)
+    if tested is None:
+        head, color = f"ONI → {name}: UNTESTED", COLORS["neutral"]
+        gate = ("The desk has not run the surrogate test on this commodity, so nothing on "
+                "this page is a causal claim.")
     else:
-        head, color = "No robust causal signal", COLORS["neutral"]
-        body = (f"Granger significant at only {sig}/24 lags and CCM does not "
-                "converge. Any correlation is likely shared trend/seasonality.")
+        passed = tested["cls"] in ("causal", "mod")
+        head = f"ONI → {name}: {tested['verdict']}"
+        color = COLORS["teal"] if passed else COLORS["amber"]
+        beats = tested["ccm_p"] < SURROGATE_ALPHA
+        gate = (f"Tested against {int(tested['n_surrogates'])} phase-randomized surrogates: "
+                f"p = {tested['ccm_p']:.3f}, which "
+                f"{'clears' if beats else 'does not clear'} {SURROGATE_ALPHA:g}.")
+        if beats and not passed:
+            gate += (f" Granger fires at only {int(tested['granger_sig'])} of 24 lags in that "
+                     "run, so the link still reads weak.")
     return (f"<div class='enso-verdict'><b style='color:{color};font-size:17px'>"
-            f"{head}</b><br><span style='color:{COLORS['muted']}'>{body}</span></div>")
+            f"{head}</b><br><span style='color:{COLORS['text']}'>{gate}</span><br>"
+            f"<span style='color:{COLORS['muted']}'><b>Live charts below, exploratory, no "
+            f"surrogate test:</b> {live}</span></div>")
 
 
 def build_panels(name: str, maxlag: int, alpha: float):
@@ -138,13 +154,18 @@ def build_panels(name: str, maxlag: int, alpha: float):
                          res["granger_target_to_oni"], res["ccm"])
     verdict = pn.pane.HTML(_verdict(g_fwd, ccm, name, alpha), css_classes=["enso-card"])
     granger = pn.pane.Plotly(build_granger_chart(g_fwd, g_rev, name, alpha),
-                             config={"displayModeBar": True}, sizing_mode="stretch_width")
+                             config={"displayModeBar": "hover"}, sizing_mode="stretch_width")
     ccm_fig = pn.pane.Plotly(build_ccm_chart(ccm, name),
-                             config={"displayModeBar": True}, sizing_mode="stretch_width")
+                             config={"displayModeBar": "hover"}, sizing_mode="stretch_width")
     return pn.Column(
         verdict, pn.Spacer(height=8),
         pn.Row(pn.Column(granger, css_classes=["enso-card"]),
                pn.Column(ccm_fig, css_classes=["enso-card"])))
+
+
+def _survivors() -> str:
+    n = int(VERDICTS["cls"].isin(("causal", "mod")).sum())
+    return str(n) if n else "none"
 
 
 def build_app() -> pn.viewable.Viewable:
@@ -173,8 +194,9 @@ def build_app() -> pn.viewable.Viewable:
         "library size in one direction only. This live explorer does <b>not</b> run "
         "phase-randomized <b>surrogate</b> significance, because 500 extra cross-map "
         "passes per commodity is a precompute cost rather than a page-load cost, so "
-        "read these verdicts as exploratory. The landing strip carries the gated ones, "
-        "and under that null no ONI→price link currently survives. "
+        "the charts are exploratory. The verdict above them is the tested one, and "
+        f"{_survivors()} of {len(VERDICTS)} tested ONI→price links currently pass the full "
+        "test (surrogate null and Granger together). "
         "Correlation ≠ causation; teleconnections "
         "are probabilistic and modulated by IOD/MJO.</div>")
 

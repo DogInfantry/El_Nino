@@ -17,7 +17,7 @@ Per-region:     a `RegionConfig` (identity, thesis, desk view, KPIs, hotspots, m
 A region page is then::
 
     from region_template import RegionConfig, REGION_CSS, build_region
-    pn.extension("plotly", raw_css=[REGION_CSS], sizing_mode="stretch_width")
+    setup_page("plotly", css=REGION_CSS)
     CFG = RegionConfig(...)
     build_region(CFG, climate_view=my_climate_builder()).servable(title=...)
 """
@@ -50,7 +50,6 @@ AMBER = COLORS.get("amber", "#f4b13a")
 _LINE = "rgba(138,148,166,0.18)"
 
 REGION_CSS = f"""
-:host, body {{ background-color:{COLORS['bg']}; color:{COLORS['text']}; }}
 .rg-bar {{ display:flex; align-items:center; gap:12px; padding:11px 16px; background:#0a1020;
   border:1px solid {_LINE}; border-radius:12px 12px 0 0; font:600 12px/1 ui-monospace,monospace; }}
 .rg-bar .nm {{ color:{COLORS['text']}; font-weight:700; letter-spacing:.5px; }} .rg-bar .flag {{ font-size:17px; }}
@@ -118,6 +117,9 @@ class RegionConfig:
     # None reads the verdict from the cache. This default once said "the price link is
     # causal and lagged" whatever the verdict was.
     econ_takeaway: str | None = None
+    # True only where the page measures the climate impact itself (India's rainfall
+    # regression). Everywhere else the physical link is documented, not shown here.
+    climate_measured: bool = False
 
 
 # ---- reusable climate exhibits ------------------------------------------
@@ -147,7 +149,8 @@ def phase_composite(commodity: str, *, exclude_years: tuple[int, ...] = ()) -> t
     fig = go.Figure(go.Bar(
         x=["El Niño", "Neutral", "La Niña"], y=means.values,
         marker_color=[colours[p] for p in order],
-        text=[f"{v:+.1f}%" for v in means.values], textposition="outside"))
+        text=[f"{v:+.1f}%" for v in means.values], textposition="outside",
+        cliponaxis=False))
     style_figure(fig, height=300, margin=dict(l=40, r=10, t=40, b=30),
                  title=dict(text=f"{commodity} YoY return by ENSO phase",
                             font=dict(size=14)),
@@ -195,7 +198,7 @@ def lag_profile(commodity: str, *, max_lag: int = 24) -> tuple[go.Figure, dict]:
 # ---- shared builders -----------------------------------------------------
 def _bar(cfg: RegionConfig) -> pn.pane.HTML:
     return pn.pane.HTML(
-        f"<div class='rg-bar'><span style='color:{COLORS['teal']}'>← MAP</span>"
+        f"<div class='rg-bar'><a href='/' style='color:{COLORS['teal']}'>← DESK</a>"
         f"<span class='flag'>{cfg.flag}</span><span class='nm'>{cfg.name}</span>"
         f"<span class='reg'>{cfg.regime}</span>"
         "<span class='live'>● LIVE · NOAA CPC</span></div>")
@@ -351,7 +354,7 @@ def _apply_stance(cfg: RegionConfig) -> dict | None:
 _DIRECTIONAL_CLS = ("causal", "mod")   # mirrors positioning._DIRECTIONAL_CLS
 
 
-def _causal_badge(s: dict | None) -> str:
+def _causal_badge(s: dict | None, climate_measured: bool = False) -> str:
     """The ONI→price verdict, read from the cache rather than asserted.
 
     This was a hardcoded teal "ONI → impact: CAUSAL · one-way (Granger + CCM converges
@@ -372,8 +375,10 @@ def _causal_badge(s: dict | None) -> str:
     if str(s.get("verdict_cls", "")).lower() in _DIRECTIONAL_CLS:
         color, tail = COLORS["teal"], "one-way (Granger and CCM converge forward)."
     else:
-        color, tail = AMBER, ("the climate link is the one this page demonstrates; the "
-                              "price channel does not beat its surrogate null.")
+        # Read from the verdicts: "does not beat its null" was printed on Brazil too, where
+        # no surrogate test exists.
+        lead = "the climate link is the one this page demonstrates; " if climate_measured else ""
+        color, tail = AMBER, f"{lead}{null_read(region_numbers(s['iso3']))}."
     return f"{box}<b style='color:{color}'>ONI → price: {verdict}</b> · {tail}</div>"
 
 
@@ -436,7 +441,7 @@ def _region_map(cfg: RegionConfig) -> go.Figure:
                         opacity=0.75, line=dict(color="#0a0e1a", width=1))))
     style_figure(fig, height=380, margin=dict(l=4, r=4, t=30, b=4), showlegend=False,
                  title=dict(text=cfg.map_title, font=dict(size=12, color=COLORS["muted"])))
-    fig.update_geos(scope=cfg.geo_scope, lataxis_range=list(cfg.geo_lat),
+    fig.update_geos(scope=cfg.geo_scope, showlakes=False, lataxis_range=list(cfg.geo_lat),
                     lonaxis_range=list(cfg.geo_lon), showland=True, landcolor="#10182a",
                     showcountries=True, countrycolor="#0a1224", showocean=True,
                     oceancolor="#0a1224", bgcolor="rgba(0,0,0,0)", framecolor="rgba(0,0,0,0)")
@@ -451,9 +456,9 @@ def _kpi_rail(cfg: RegionConfig) -> pn.pane.HTML:
 
 
 def causal_chain(cfg: RegionConfig) -> pn.pane.HTML:
-    cells = "<span style='color:#5b6577;padding:0 6px'>→</span>".join(
+    cells = "<span style='color:#7e8aa3;padding:0 6px'>→</span>".join(
         f"<span style='background:#1b2235;border:1px solid {_LINE};border-radius:8px;padding:7px 9px;"
-        f"display:inline-block'><span style='font-size:8px;text-transform:uppercase;color:#5b6577'>{k}</span>"
+        f"display:inline-block'><span style='font-size:8px;text-transform:uppercase;color:#7e8aa3'>{k}</span>"
         f"<br><b style='font-size:11px;color:{c}'>{v}</b></span>" for k, v, c in cfg.causal_chain)
     return pn.pane.HTML(f"<div style='display:flex;align-items:center;overflow-x:auto;margin-bottom:11px'>{cells}</div>")
 
@@ -473,18 +478,19 @@ def _ccm_chart(ccm, name: str) -> go.Figure:
     return fig
 
 
-def price_takeaway(iso3: str) -> str:
+def price_takeaway(iso3: str, climate_measured: bool = False) -> str:
     """The Economics tab's takeaway, read from the verdict rather than asserted."""
     n = region_numbers(iso3)
     if str(stance_from_cache(iso3).get("verdict_cls", "")).lower() in _DIRECTIONAL_CLS:
         return (f"<b>The price link reads {n['verdict']}</b>, peaking at {n['horizon']}. The "
                 "chart above lets you check the cross-map yourself.")
     return (f"<b>The price link reads {n['verdict']}</b>: {null_read(n)}, so this page gives "
-            "no basis for a lagged price position. The physical link is the demonstrated one.")
+            "no basis for a lagged price position."
+            + (" The physical link is the demonstrated one." if climate_measured else ""))
 
 
 def _econ_tab(cfg: RegionConfig) -> pn.viewable.Viewable:
-    takeaway = cfg.econ_takeaway or price_takeaway(cfg.iso3)
+    takeaway = cfg.econ_takeaway or price_takeaway(cfg.iso3, cfg.climate_measured)
     tk = pn.pane.HTML(f"<div class='tk'><span class='tg'>TAKEAWAY</span>{takeaway}</div>")
     if analyze is None:
         return pn.Column(pn.pane.HTML("<div class='card'>Causation engine unavailable.</div>"), tk)
@@ -535,7 +541,7 @@ def build_region(cfg: RegionConfig, climate_view: pn.viewable.Viewable,
         pn.Column(pn.pane.Plotly(_region_map(cfg), config={"displayModeBar": False},
                                  sizing_mode="stretch_width"), css_classes=["card"]),
         pn.Column(_kpi_rail(cfg),
-                  pn.pane.HTML(_causal_badge(stance)),
+                  pn.pane.HTML(_causal_badge(stance, cfg.climate_measured)),
                   width=360),
         sizing_mode="stretch_width")
     tabs = pn.Tabs(

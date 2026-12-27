@@ -31,28 +31,16 @@ for p in (
 ):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, load_commodities, load_phases  # noqa: E402
+from theme import COLORS, load_commodities, load_phases, setup_page  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 from lag_correlator import correlation_matrix, peak_lags  # noqa: E402
 
 MAX_LAG = 24
 
 RAW_CSS = f"""
-:host, body {{ background-color: {COLORS['bg']}; color: {COLORS['text']}; }}
-.enso-card {{
-    background: {COLORS['surface']};
-    border: 1px solid rgba(138,148,166,0.12);
-    border-radius: 14px; padding: 18px 20px;
-}}
-.enso-title {{ font-size: 26px; font-weight: 800; margin: 0; }}
-.enso-subtitle {{ color: {COLORS['muted']}; font-size: 13px; margin-top: 2px; }}
-.enso-note {{
-    background: rgba(0,212,180,0.07); border-left: 3px solid {COLORS['teal']};
-    border-radius: 8px; padding: 12px 16px; font-size: 12px; line-height: 1.5;
-}}
 """
 
-pn.extension("vega", raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page("vega", css=RAW_CSS)
 
 
 def _load_inputs() -> tuple[pd.Series, pd.DataFrame]:
@@ -72,7 +60,7 @@ ONI, WIDE = _load_inputs()
 
 def _alt_dark(chart: alt.Chart) -> alt.Chart:
     return (
-        chart.configure(background=COLORS["bg"])
+        chart.configure(background="transparent")
         .configure_axis(
             labelColor=COLORS["text"],
             titleColor=COLORS["muted"],
@@ -167,7 +155,7 @@ def build_app() -> pn.viewable.Viewable:
         sizing_mode="stretch_width",
     )
     detrend = pn.widgets.Switch(name="Detrend", value=True)
-    detrend_row = pn.Row(pn.pane.HTML("<b>Detrend trend</b>"), detrend, width=180)
+    detrend_row = pn.Row(detrend, width=140)
     lag = pn.widgets.IntSlider(
         name="Highlight lag (months)", start=0, end=MAX_LAG, value=12,
         sizing_mode="stretch_width",
@@ -188,8 +176,8 @@ def build_app() -> pn.viewable.Viewable:
         "not causal effects; shared seasonality or third factors (IOD, MJO, global "
         "demand) can drive co-movement. Positive lag means the ONI <i>leads</i> the "
         "price. Agricultural impacts typically lag the ONI peak by 6–24 months. "
-        "Causal direction is tested with Granger / CCM in the Causation explorer "
-        "(Phase 2). Prices are nominal USD (World Bank Pink Sheet). "
+        "Causal direction is tested with Granger / CCM in the "
+        "<a href='/05_causation' style='color:#00d4b4'>Causation explorer</a>. Prices are nominal USD (World Bank Pink Sheet). "
         "<b>Price coverage ends Dec 2024</b>: the World Bank's historical monthly "
         "workbook is a periodic snapshot (last stamped Jan 2025), not a live feed. "
         "Deliberate trade: this analysis needs decades of history for the lag "

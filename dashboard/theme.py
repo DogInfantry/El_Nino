@@ -27,7 +27,9 @@ COLORS: dict[str, str] = {
     "teal": "#00d4b4",      # highlight
     "amber": "#f4b13a",     # caution / WATCH badges
     "text": "#e8edf5",      # primary text
-    "muted": "#5b6577",     # subtle text / gridlines
+    # Was #5b6577, which reads at 2.7-3.3:1 on this palette against the 4.5:1 that small
+    # text needs. Most uses are 9-13px captions, so the token moved, not the call sites.
+    "muted": "#7e8aa3",     # subtle text / axis lines
 }
 # ``amber`` was a real palette member long before it was declared here: ten call sites
 # reach it as ``COLORS.get("amber", "#f4b13a")``. Those fallbacks still work and are left
@@ -40,6 +42,74 @@ PHASE_COLORS: dict[str, str] = {
 }
 
 FONT_FAMILY = "Inter, 'Segoe UI', system-ui, sans-serif"
+
+# --- Navigation ------------------------------------------------------------
+# (label, route slug), grouped. "" is the site root. app.py puts this on every page.
+NAV: tuple[tuple[tuple[str, str], ...], ...] = (
+    (("DESK", ""), ("MONITOR", "01_enso_monitor"), ("MAP", "02_global_map"),
+     ("FORECAST", "03_forecast"), ("IMPACT", "04_sector_impact"),
+     ("CAUSATION", "05_causation"), ("HISTORY", "06_historical")),
+    (("INDIA", "07_india"), ("SE ASIA", "08_seasia"), ("BRAZIL", "11_brazil"),
+     ("AUSTRALIA", "12_australia"), ("PERU", "13_peru")),
+    (("METHOD", "09_methodology"), ("STATUS", "10_status")),
+)
+
+
+def nav_html(active: str) -> str:
+    """The desk menu, with the current page marked for eyes and screen readers alike."""
+    groups = []
+    for group in NAV:
+        groups.append("".join(
+            f"<a href='/{slug}'{' aria-current=page' if slug == active else ''}>{label}</a>"
+            for label, slug in group))
+    return ("<nav class='desk-nav' aria-label='Desk pages'><span class='go'>ENSO&lt;GO&gt;</span>"
+            + "<span class='sep'></span>".join(groups) + "</nav>")
+
+
+# --- Shared stylesheet -----------------------------------------------------
+# Panel injects raw_css into every component's shadow root, so ``:host`` here means EVERY
+# pane, not the page. Painting it with the page colour cut a dark box into each card.
+BASE_CSS = f"""
+html, body {{ background-color:{COLORS['bg']}; color:{COLORS['text']}; }}
+:host {{ background-color:transparent; }}
+.desk-nav {{ display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+  font:600 11.5px/1 ui-monospace,monospace; }}
+.desk-nav .go {{ color:{COLORS['teal']}; font-weight:800; letter-spacing:.5px; margin-right:4px; }}
+.desk-nav .sep {{ width:1px; height:18px; background:rgba(138,148,166,0.3); margin:0 3px; }}
+.desk-nav a {{ color:#aeb8cc; background:#141c30; border:1px solid rgba(138,148,166,0.16);
+  padding:6px 9px; border-radius:5px; text-decoration:none; transition:.15s; }}
+.desk-nav a:hover {{ border-color:{COLORS['teal']}; color:{COLORS['text']}; }}
+.desk-nav a[aria-current] {{ color:#070b14; background:{COLORS['teal']}; border-color:{COLORS['teal']}; }}
+a:focus-visible {{ outline:2px solid {COLORS['teal']}; outline-offset:2px; }}
+.enso-card {{ background:{COLORS['surface']}; border:1px solid rgba(138,148,166,0.12);
+  border-radius:14px; padding:18px 20px; }}
+.enso-title {{ font-size:26px; font-weight:800; margin:0; color:{COLORS['text']}; }}
+.enso-subtitle {{ color:{COLORS['muted']}; font-size:13px; margin-top:2px; }}
+.enso-note {{ background:rgba(0,212,180,0.07); border-left:3px solid {COLORS['teal']};
+  border-radius:8px; padding:12px 16px; font-size:12px; line-height:1.5; }}
+/* Panel's dark theme keeps the light theme's black dropdown arrow. */
+select.bk-input {{ background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M4 7l6 6 6-6' fill='none' stroke='white' stroke-width='2'/></svg>") !important;
+  background-repeat:no-repeat !important; background-size:14px !important;
+  background-position:right 8px center !important; }}
+/* Panel's dark theme gives the selected tab and button the same colours as the rest. */
+.bk-tab.bk-active, .bk-btn-group .bk-btn.bk-active {{ color:#070b14 !important;
+  background-color:{COLORS['teal']} !important; border-color:{COLORS['teal']} !important; }}
+@media (prefers-reduced-motion: reduce) {{
+  *, *::before, *::after {{ animation:none !important; transition:none !important; }}
+}}
+"""
+
+
+def setup_page(*extensions: str, css: str = "") -> None:
+    """``pn.extension`` with the desk's dark theme and stylesheet. Call once per page.
+
+    ``theme="dark"`` is what makes widget labels, tabs and unclassed text light. Without
+    it Panel writes near-black text inside each component, where page CSS cannot reach.
+    """
+    import panel as pn
+
+    pn.extension(*extensions, theme="dark", raw_css=[BASE_CSS, css],
+                 sizing_mode="stretch_width")
 
 
 def plotly_dark_layout(**overrides) -> dict:

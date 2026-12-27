@@ -21,14 +21,14 @@ _PAGE_DIR = Path(__file__).resolve().parent
 _DASH_DIR = _PAGE_DIR.parent
 sys.path.insert(0, str(_DASH_DIR))
 
-from theme import COLORS  # noqa: E402
+from theme import COLORS, setup_page  # noqa: E402
 from region_template import (  # noqa: E402
     RegionConfig, REGION_CSS, build_region, causal_chain, event_row, latest_index, minus,
     null_read, phase_composite, price_kpis, region_numbers,
 )
 
 AMBER = COLORS.get("amber", "#f4b13a")
-pn.extension("plotly", raw_css=[REGION_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=REGION_CSS)
 
 COMMODITY = "Palm oil"
 NUM = region_numbers("IDN")

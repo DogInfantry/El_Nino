@@ -31,7 +31,7 @@ numbers by regex instead, which keeps the leading minus sign attached.
 Reading it
 ----------
 ``latest_weekly()`` is what the dashboard calls. Like
-:func:`advisory_fetcher.get_advisory` it is a live read at page load and can
+:func:`advisory_fetcher.get_advisory` it is a live read (``app.py`` polls it) and can
 never raise: on any network/parse failure it falls back to the committed
 ``weekly_nino34.parquet`` snapshot, and returns ``None`` only if that is missing
 too. Running this module as a script refreshes that snapshot.
@@ -139,10 +139,21 @@ def latest_weekly(timeout: float = 20.0) -> WeeklyNino34 | None:
 
     Never raises — the dashboard calls this during page build.
     """
+    return live_weekly(timeout) or snapshot_weekly()
+
+
+def live_weekly(timeout: float = 20.0) -> WeeklyNino34 | None:
+    """The reading NOAA is serving now, or ``None``. Never falls back, so a caller that
+    already holds a newer reading can tell a failure from an answer."""
     try:
         return _summarise(fetch_weekly(timeout=timeout))
     except Exception as exc:  # noqa: BLE001 - must never crash the dashboard
-        logger.warning("Live weekly Niño-3.4 fetch failed (%s); trying cache.", exc)
+        logger.warning("Live weekly Niño-3.4 fetch failed: %s", exc)
+        return None
+
+
+def snapshot_weekly() -> WeeklyNino34 | None:
+    """The reading committed with the last monthly refresh, or ``None``."""
     try:
         return _summarise(pd.read_parquet(CACHE_DIR / CACHE_NAME))
     except Exception as exc:  # noqa: BLE001

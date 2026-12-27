@@ -27,7 +27,7 @@ _ROOT = _DASH_DIR.parent
 for _p in (_DASH_DIR, _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(_p))
 
-from theme import COLORS  # noqa: E402
+from theme import COLORS, setup_page  # noqa: E402
 from source_registry import status_table  # noqa: E402
 
 AMBER = COLORS.get("amber", "#f4b13a")
@@ -68,7 +68,7 @@ table.st .note {{ font-size:11px; line-height:1.5; }}
   letter-spacing:.5px; }}
 """
 
-pn.extension(raw_css=[CSS], sizing_mode="stretch_width")
+setup_page(css=CSS)
 
 
 def _chip(status: str) -> str:
@@ -111,7 +111,7 @@ def _table() -> pn.pane.HTML:
 
 def build_app() -> pn.viewable.Viewable:
     bar = pn.pane.HTML(
-        "<div class='st-bar'><span style='color:#00d4b4'>← DESK</span>"
+        "<div class='st-bar'><a href='/' style='color:#00d4b4'>← DESK</a>"
         "<span>DATA STATUS</span><span class='tag'>SOURCE FRESHNESS</span></div>")
     note = pn.pane.HTML(
         "<div class='st-note'><b>Read the “Behind” column, not “Age”.</b> The ONI is a "
@@ -120,8 +120,8 @@ def build_app() -> pn.viewable.Viewable:
         "subtracts each source's structural label lag and is what actually indicates "
         "lateness. Sources marked <b>SNAPSHOT</b> or <b>STATIC</b> have deliberate cutoffs "
         "(the World Bank Pink Sheet ends 2024-12; the IMD subdivision set ends 2017) – "
-        "stated decisions, not neglect. <b>LIVE</b> sources are fetched at page load and "
-        "cannot go stale.</div>")
+        "stated decisions, not neglect. <b>LIVE</b> sources are re-read from NOAA every "
+        "30 minutes while the desk is running.</div>")
     return pn.Column(
         bar, note, pn.Column(_table(), css_classes=["st-note"]),
         styles={"background": COLORS["bg"], "padding": "22px", "min-height": "100vh",

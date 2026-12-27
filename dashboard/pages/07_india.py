@@ -32,13 +32,13 @@ _DASH_DIR = _PAGE_DIR.parent
 for p in (_DASH_DIR, _DASH_DIR.parent / "data" / "process"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, style_figure  # noqa: E402
+from theme import COLORS, CACHE_DIR, style_figure, setup_page  # noqa: E402
 from region_template import (  # noqa: E402
     RegionConfig, REGION_CSS, build_region, causal_chain,
 )
 
 AMBER = COLORS.get("amber", "#f4b13a")
-pn.extension("plotly", raw_css=[REGION_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=REGION_CSS)
 
 # ---- India-specific data + climate exhibit -------------------------------
 GRID = pd.read_parquet(CACHE_DIR / "india_enso_iod.parquet")
@@ -207,6 +207,7 @@ _el_nino_years = int(GRID[GRID["enso"] == "El Nino"]["n"].sum())
 # ---- India config --------------------------------------------------------
 CFG = RegionConfig(
     name="INDIA", flag="🇮🇳", iso3="IND", regime="EL NIÑO",
+    climate_measured=True,
     thesis=("El Niño suppresses the summer monsoon → India's ~50% rain-fed kharif belt takes the "
             "deficit → food inflation 1–3 quarters later. A positive IOD offsets part of it."),
     desk=dict(

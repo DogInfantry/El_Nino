@@ -34,7 +34,7 @@ for p in (
 ):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, load_phases  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_phases, setup_page  # noqa: E402
 from oni_gauge import build_gauge  # noqa: E402
 from timeseries import build_oni_timeseries  # noqa: E402
 from enso_phase_labeler import event_summary  # noqa: E402
@@ -54,10 +54,6 @@ except Exception:  # noqa: BLE001
 ACCENT = COLORS["teal"]
 
 RAW_CSS = f"""
-:host, body {{
-    background-color: {COLORS['bg']};
-    color: {COLORS['text']};
-}}
 .enso-card {{
     background: {COLORS['surface']};
     border: 1px solid rgba(138,148,166,0.12);
@@ -75,8 +71,6 @@ RAW_CSS = f"""
     display: inline-block; padding: 7px 16px; border-radius: 999px;
     font-weight: 700; font-size: 14px; letter-spacing: 0.02em;
 }}
-.enso-title {{ font-size: 26px; font-weight: 800; margin: 0; }}
-.enso-subtitle {{ color: {COLORS['muted']}; font-size: 13px; margin-top: 2px; }}
 .enso-disclaimer {{
     background: rgba(244,98,58,0.08);
     border-left: 3px solid {COLORS['el_nino']};
@@ -85,7 +79,7 @@ RAW_CSS = f"""
 }}
 """
 
-pn.extension("plotly", raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=RAW_CSS)
 
 
 def _badge_color(status: str) -> str:
@@ -194,7 +188,7 @@ def build_app() -> pn.viewable.Viewable:
                    f"{latest_label} · 3-mo mean", COLORS["teal"]),
         roni_card,
         weekly_card,
-        _stat_card("Phase", simple_phase, "±0.5°C threshold", phase_color),
+        _stat_card("Phase", simple_phase.replace("Nino", "Niño").replace("Nina", "Niña"), "±0.5°C threshold", phase_color),
         _stat_card("Event intensity", intensity,
                    "NOAA tier" if in_event else "no active event", COLORS["text"]),
         _stat_card("Data through", latest_label,
@@ -204,7 +198,7 @@ def build_app() -> pn.viewable.Viewable:
 
     gauge = pn.pane.Plotly(
         build_gauge(latest_value),
-        config={"displayModeBar": True, "toImageButtonOptions": {"format": "png"}},
+        config={"displayModeBar": "hover", "toImageButtonOptions": {"format": "png"}},
         sizing_mode="stretch_width",
     )
     gauge_card = pn.Column(
@@ -217,7 +211,7 @@ def build_app() -> pn.viewable.Viewable:
     ts = pn.pane.Plotly(
         build_oni_timeseries(phases, events, index_label="ONI",
                              secondary=roni_df, secondary_label="RONI (ERSST)"),
-        config={"displayModeBar": True, "toImageButtonOptions": {"format": "png"}},
+        config={"displayModeBar": "hover", "toImageButtonOptions": {"format": "png"}},
         sizing_mode="stretch_width",
     )
     ts_card = pn.Column(ts, css_classes=["enso-card"], sizing_mode="stretch_width")
@@ -244,7 +238,7 @@ def build_app() -> pn.viewable.Viewable:
         "<b>Index disclaimer.</b> Teal line = official CPC <b>ONI</b> (rolling 3-month "
         "Niño-3.4 anomaly). Dotted coral line = <b>RONI</b>, which NOAA adopted as the "
         "official ENSO index on 16 Feb 2026; it subtracts tropical-mean SST so recent "
-        "events register cooler (e.g. 2023–24 ≈0.6°C lower) – visible as RONI sitting "
+        "events register cooler, visible as RONI sitting "
         "below ONI in recent decades. Our RONI is <i>computed from ERSSTv5</i> on a fixed "
         "1991–2020 base (the official RONI uses ONI's rolling base), so it approximates "
         "rather than reproduces the operational value. The ONI 3-month mean also lags the "

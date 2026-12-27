@@ -5,9 +5,7 @@ Run with::
     panel serve dashboard/pages/03_forecast.py --show
 
 Shows recent ONI history, the SARIMA / LSTM / Ensemble forward forecasts with
-prediction intervals, landmark thresholds, and — critically — the *spread* of
-external operational forecasts (CPC dynamical models vs a skeptical published
-estimate). A skill-by-lead panel reports ACC against persistence so the viewer
+prediction intervals and landmark thresholds. A skill-by-lead panel reports ACC against persistence so the viewer
 can judge how far out each model is actually trustworthy.
 
 Requires the forecasting engine to have been run::
@@ -31,7 +29,7 @@ _DASH_DIR = _PAGE_DIR.parent
 _ROOT = _DASH_DIR.parent
 sys.path.insert(0, str(_DASH_DIR))
 sys.path.insert(0, str(_ROOT / "data" / "ingest"))
-from theme import COLORS, CACHE_DIR, load_oni, style_figure  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_oni, style_figure, setup_page  # noqa: E402
 
 try:
     from weekly_nino34 import latest_weekly
@@ -45,26 +43,12 @@ MODEL_COLORS = {
     "Ensemble": COLORS["teal"],
 }
 
-# External operational forecasts for the SON 2026 peak (from project brief) —
-# illustrate genuine disagreement; these are reference markers, not our output.
-EXTERNAL = [
-    {"label": "CPC / IRI dynamical (~strong–super, ≥+2.0)", "date": "2026-10-01",
-     "value": 2.0, "color": COLORS["el_nino"]},
-    {"label": "arXiv:2602.14773 (skeptical onset ~37.5%)", "date": "2026-10-01",
-     "value": 0.6, "color": COLORS["neutral"]},
-]
-
 RAW_CSS = f"""
-:host, body {{ background-color: {COLORS['bg']}; color: {COLORS['text']}; }}
-.enso-card {{ background: {COLORS['surface']};
-  border: 1px solid rgba(138,148,166,0.12); border-radius: 14px; padding: 18px 20px; }}
-.enso-title {{ font-size: 26px; font-weight: 800; margin: 0; }}
-.enso-subtitle {{ color: {COLORS['muted']}; font-size: 13px; margin-top: 2px; }}
 .enso-warn {{ background: rgba(244,98,58,0.08); border-left: 3px solid {COLORS['el_nino']};
   border-radius: 8px; padding: 12px 16px; font-size: 12px; line-height: 1.5; }}
 """
 
-pn.extension("plotly", raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=RAW_CSS)
 
 
 def _hex_to_rgba(hex_color: str, alpha: float) -> str:
@@ -80,7 +64,7 @@ def build_fan_chart(history: pd.DataFrame, forecasts: pd.DataFrame) -> go.Figure
     # Threshold guides.
     for y, label in ((0.5, "El Niño +0.5"), (2.0, "Very strong +2.0"), (-0.5, "La Niña −0.5")):
         fig.add_hline(y=y, line=dict(color="rgba(138,148,166,0.35)", width=1, dash="dot"),
-                      annotation_text=label, annotation_position="right",
+                      annotation_text=label, annotation_position="top left",
                       annotation_font_color=COLORS["muted"], annotation_font_size=10)
 
     # History (last ~6 years).
@@ -110,14 +94,6 @@ def build_fan_chart(history: pd.DataFrame, forecasts: pd.DataFrame) -> go.Figure
             line=dict(color=color, width=2.4, dash="solid"),
             hovertemplate="%{x|%b %Y}<br>" + model + ": %{y:+.2f}°C<extra></extra>"))
 
-    # External operational references (disagreement markers).
-    for ext in EXTERNAL:
-        fig.add_trace(go.Scatter(
-            x=[ext["date"]], y=[ext["value"]], mode="markers",
-            name=ext["label"], marker=dict(color=ext["color"], size=12, symbol="diamond",
-                                           line=dict(color=COLORS["text"], width=1)),
-            hovertemplate=ext["label"] + "<br>%{x|%b %Y}: ~%{y:+.1f}°C<extra></extra>"))
-
     style_figure(fig, height=480, margin=dict(l=60, r=30, t=50, b=90),
         title=dict(text="ONI forecast fan chart, model spread to 12 months",
                    font=dict(size=16)),
@@ -131,7 +107,7 @@ def build_skill_chart(skill: pd.DataFrame) -> go.Figure:
     """ACC vs lead per model, with the 0.5 'useful skill' line."""
     fig = go.Figure()
     fig.add_hline(y=0.5, line=dict(color="rgba(138,148,166,0.4)", width=1, dash="dash"),
-                  annotation_text="useful-skill 0.5", annotation_position="right",
+                  annotation_text="useful-skill 0.5", annotation_position="top right",
                   annotation_font_color=COLORS["muted"], annotation_font_size=10)
     for model, grp in skill.groupby("model"):
         grp = grp.sort_values("lead")
@@ -140,7 +116,7 @@ def build_skill_chart(skill: pd.DataFrame) -> go.Figure:
             x=grp["lead"], y=grp["acc"], mode="lines+markers", name=model,
             line=dict(color=color, width=2.2),
             hovertemplate=model + " lead %{x}mo<br>ACC %{y:.3f}<extra></extra>"))
-    style_figure(fig, height=320, title=dict(
+    style_figure(fig, height=320, margin=dict(t=78), title=dict(
         text="Forecast skill (ACC) vs lead, verified against persistence", font=dict(size=15)),
         yaxis=dict(title="Anomaly correlation (ACC)", range=[0, 1.02],
                    gridcolor="rgba(138,148,166,0.12)"),
@@ -159,7 +135,7 @@ def build_variant_chart(df: pd.DataFrame) -> go.Figure:
     """
     fig = go.Figure()
     fig.add_hline(y=0.5, line=dict(color="rgba(138,148,166,0.4)", width=1, dash="dash"),
-                  annotation_text="useful-skill 0.5", annotation_position="right",
+                  annotation_text="useful-skill 0.5", annotation_position="top right",
                   annotation_font_color=COLORS["muted"], annotation_font_size=10)
     styling = {
         "univariate": (COLORS["muted"], "ONI only"),
@@ -172,7 +148,7 @@ def build_variant_chart(df: pd.DataFrame) -> go.Figure:
             x=grp["lead"], y=grp["acc"], mode="lines+markers", name=label,
             line=dict(color=colour, width=2.2),
             hovertemplate=label + " lead %{x}mo<br>ACC %{y:.3f}<extra></extra>"))
-    style_figure(fig, height=300, title=dict(
+    style_figure(fig, height=300, margin=dict(t=78), title=dict(
         text="Does the LSTM improve with more channels?, paired, identical span & seed",
         font=dict(size=15)),
         yaxis=dict(title="Anomaly correlation (ACC)", range=[0, 1.02],
@@ -193,21 +169,28 @@ def _variant_card() -> pn.viewable.Viewable:
     df = pd.read_parquet(path)
     acc = df.pivot(index="lead", columns="variant", values="acc")
     delta = acc["multivariate"] - acc["univariate"]
-    short = delta.loc[1:4].mean()
-    long = delta.loc[5:12].mean()
+    # First lead from which the extra channels help at every longer lead. This was typed
+    # as 5, where they still lose.
+    losing = delta[delta <= 0]
+    turn = int(losing.index.max()) + 1 if len(losing) else 1
+    short = delta.loc[:turn - 1].mean()
+    long = delta.loc[turn:].mean()
+    far = acc.loc[8:12]
     crosses = acc.max(axis=1).gt(0.5)
     last_useful = int(crosses[crosses].index.max()) if crosses.any() else 0
 
     chart = pn.pane.Plotly(build_variant_chart(df),
-                           config={"displayModeBar": True}, sizing_mode="stretch_width")
+                           config={"displayModeBar": "hover"}, sizing_mode="stretch_width")
     note = pn.pane.HTML(
         "<div class='enso-note'><b>The extra channels do not rescue the LSTM, they "
         "move where its skill sits.</b> Feeding it Niño-1+2/3/4, SOI, DMI, PNA and WP "
-        f"<i>costs</i> ACC across leads 1–4 ({short:+.3f} mean), where ONI persistence "
-        "already carries the forecast and the extra inputs are mostly noise. From lead 5 "
-        f"out it gains ({long:+.3f} mean), holding ACC near 0.34–0.41 through months "
-        "8–12 while the ONI-only control collapses towards zero, the range past the "
-        "spring predictability barrier. Read it as a real but <b>sub-threshold</b> "
+        f"<i>costs</i> ACC across leads 1–{turn - 1} ({short:+.3f} mean), where ONI persistence "
+        "already carries the forecast and the extra inputs are mostly noise. "
+        f"From lead {turn} "
+        f"out it gains ({long:+.3f} mean): through months 8–12 it holds ACC "
+        f"{far['multivariate'].min():.2f}–{far['multivariate'].max():.2f} against "
+        f"{far['univariate'].min():.2f}–{far['univariate'].max():.2f} for the ONI-only "
+        "control, the range past the spring predictability barrier. Read it as a real but <b>sub-threshold</b> "
         f"signal: nothing beyond lead {last_useful} clears the 0.5 useful-skill line in "
         "<i>either</i> arm, so this does not extend the usable horizon and does not "
         "change which model the ensemble averages. PDO and TNI are excluded, both run "
@@ -318,17 +301,16 @@ def build_app() -> pn.viewable.Viewable:
         f"index: <b style='color:{COLORS['teal']}'>ONI</b></p></div>")
 
     fan = pn.pane.Plotly(build_fan_chart(history, forecasts),
-                         config={"displayModeBar": True}, sizing_mode="stretch_width")
+                         config={"displayModeBar": "hover"}, sizing_mode="stretch_width")
     skl = pn.pane.Plotly(build_skill_chart(skill),
-                         config={"displayModeBar": True}, sizing_mode="stretch_width")
+                         config={"displayModeBar": "hover"}, sizing_mode="stretch_width")
 
     warn = pn.pane.HTML(
         "<div class='enso-warn'><b>Never trust a single forecast.</b> The shaded "
-        "bands are prediction intervals; the spread <i>between</i> models, and "
-        "between these statistical baselines and CPC's dynamical models (which "
-        "expect a stronger event), is the real signal. Our linear/recurrent "
+        "bands are prediction intervals; the spread <i>between</i> models "
+        "is the real signal. Our linear/recurrent "
         "baselines mean-revert and under-call strong events; coupled dynamical "
-        "models (and the ERA5 CNN track) capture growth dynamics they cannot. "
+        "models, which this desk does not run, capture growth dynamics they cannot. "
         "Skill (ACC) typically falls below the useful 0.5 line beyond ~6–8 months, "
         "the ENSO spring predictability barrier. Index: ONI (see Monitor for the "
         "RONI caveat).</div>")

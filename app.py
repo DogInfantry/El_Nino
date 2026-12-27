@@ -13,9 +13,10 @@ Served in the HF Docker Space via the same module (see Dockerfile CMD).
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 
 import panel as pn
@@ -25,6 +26,8 @@ PAGES = ROOT / "dashboard" / "pages"
 for _p in (ROOT / "dashboard", ROOT / "dashboard" / "components",
            ROOT / "data" / "process", ROOT / "data" / "ingest"):
     sys.path.insert(0, str(_p))
+
+from theme import nav_html  # noqa: E402
 
 # stem -> route slug ("" == site root). Order = nav order.
 _ROUTE = {
@@ -69,7 +72,10 @@ def _factory(stem: str):
             exec(code, {"__name__": "__main__", "__file__": str(path)})
         finally:
             pn.viewable.Viewable.servable = orig
-        return captured[-1]
+        root = captured[-1]
+        if stem != "00_landing":  # the landing draws the menu inside its command bar
+            root.insert(0, pn.pane.HTML(nav_html(_ROUTE[stem]), margin=(0, 0, 12, 0)))
+        return root
 
     return _build
 
@@ -81,6 +87,54 @@ def routes() -> dict:
     return out
 
 
+# --- Live NOAA readings ----------------------------------------------------
+# Three pages read these. Fetching inside the page build cost up to 10 s per visit, and
+# the server is single-threaded, so every other visitor waited too. A thread polls NOAA
+# instead and the pages read whatever it last got.
+LIVE_POLL_S = 30 * 60
+LIVE_RETRY_S = 2 * 60
+
+
+def poll_live(latest: dict, sources: dict) -> bool:
+    """Refresh each reading in place, keeping the last good one when a fetch fails.
+
+    A source returns None to report failure. True means every source answered.
+    """
+    ok = True
+    for name, fetch in sources.items():
+        value = fetch()
+        if value is None:
+            ok = False
+        else:
+            latest[name] = value
+    return ok
+
+
+def start_live_feed() -> None:
+    """Point the pages at the polled readings. They import these names on every build."""
+    import advisory_fetcher
+    import weekly_nino34
+
+    # Start from the committed snapshot so an outage at boot shows an older dated reading,
+    # not a blank. live_weekly, unlike latest_weekly, never hands that snapshot back, which
+    # would overwrite a newer reading after one failed poll.
+    latest: dict = {"weekly": weekly_nino34.snapshot_weekly()}
+    sources = {"weekly": weekly_nino34.live_weekly,
+               "advisory": advisory_fetcher.get_advisory}
+
+    def _loop() -> None:
+        while True:
+            ok = poll_live(latest, sources)
+            ready.set()
+            time.sleep(LIVE_POLL_S if ok else LIVE_RETRY_S)
+
+    ready = threading.Event()
+    advisory_fetcher.get_advisory = lambda *a, **k: latest.get("advisory")
+    weekly_nino34.latest_weekly = lambda *a, **k: latest.get("weekly")
+    threading.Thread(target=_loop, name="noaa-poll", daemon=True).start()
+    ready.wait(15)  # let the first visitor see live values, but never hang on NOAA
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5006"))
     origin = os.environ.get("WS_ORIGIN", f"localhost:{port}")
@@ -88,6 +142,8 @@ if __name__ == "__main__":
     # can be checked rather than screenshotted. Imported here, not at module scope, so
     # a Tornado/import problem in the API can never take the dashboard down with it.
     from api import api_patterns
+
+    start_live_feed()
 
     pn.serve(
         routes(),

@@ -22,7 +22,7 @@ _DASH_DIR = _PAGE_DIR.parent
 _ROOT = _DASH_DIR.parent
 sys.path.insert(0, str(_DASH_DIR))
 
-from theme import COLORS  # noqa: E402
+from theme import COLORS, setup_page  # noqa: E402
 
 DOC = _ROOT / "docs" / "METHODOLOGY.md"
 
@@ -57,7 +57,7 @@ CSS = f"""
   letter-spacing:.6px; }}
 """
 
-pn.extension(raw_css=[CSS], sizing_mode="stretch_width")
+setup_page(css=CSS)
 
 
 def build_app() -> pn.viewable.Viewable:
@@ -69,7 +69,7 @@ def build_app() -> pn.viewable.Viewable:
         body = pn.pane.HTML(
             f"<div class='md-wrap'>METHODOLOGY.md not found at <code>{DOC}</code>.</div>")
     bar = pn.pane.HTML(
-        "<div class='mth-bar'><span style='color:#00d4b4'>← DESK</span>"
+        "<div class='mth-bar'><a href='/' style='color:#00d4b4'>← DESK</a>"
         "<span>METHODOLOGY</span><span class='tag'>WEIGHTS · THRESHOLDS · LIMITS</span>"
         "</div>")
     return pn.Column(

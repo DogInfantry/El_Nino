@@ -5,7 +5,7 @@ Run with::
     panel serve dashboard/pages/06_historical.py --show
 
 Each detected El Niño / La Niña event (from the official 5-season definition) is
-rendered as a card: peak ONI, the RONI value at that peak (showing how the new
+rendered as a card: peak ONI, the RONI peak within the event (showing how the new
 official index reclassifies it), duration, intensity tier, data-driven commodity
 moves in the following 24 months (World Bank Pink Sheet), and — for landmark
 events — the Callahan & Mankin (2023, Science) economic-loss estimates.
@@ -27,7 +27,7 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _ROOT / "data" / "process", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, load_commodities, load_phases  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_commodities, load_phases, setup_page  # noqa: E402
 from enso_phase_labeler import event_summary  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 
@@ -41,16 +41,14 @@ LANDMARK_FACTS: dict[int, dict] = {
     2016: {"cost": "multi-$T", "regions": ["Maritime Continent drought", "S Africa drought",
             "Cocoa belt (W Africa)"], "note": "Strong cocoa/sugar price response."},
     2024: {"cost": "assessing", "regions": ["Panama Canal low water", "S Asia heat",
-            "W Africa cocoa"], "note": "Record cocoa prices; RONI ≈0.6°C below ONI."},
+            "W Africa cocoa"], "note": "Record cocoa prices."},
 }
 # Context: 21st-century cumulative ENSO losses projected up to ~$84T (C&M 2023).
 
+PHASE_NAME = {"El Nino": "El Niño", "La Nina": "La Niña"}
 PHASE_COLOR = {"El Nino": COLORS["el_nino"], "La Nina": COLORS["la_nina"]}
 
 RAW_CSS = f"""
-:host, body {{ background-color: {COLORS['bg']}; color: {COLORS['text']}; }}
-.enso-title {{ font-size: 26px; font-weight: 800; margin: 0; }}
-.enso-subtitle {{ color: {COLORS['muted']}; font-size: 13px; margin-top: 2px; }}
 .evt-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 14px; }}
 .evt-card {{ background: {COLORS['surface']}; border: 1px solid rgba(138,148,166,0.12);
@@ -70,11 +68,9 @@ RAW_CSS = f"""
 .evt-cost {{ margin-top: 10px; font-size: 12px; color: {COLORS['text']};
   background: rgba(244,98,58,0.10); border-radius: 6px; padding: 7px 10px; }}
 .evt-regions {{ margin-top: 8px; font-size: 11px; color: {COLORS['muted']}; }}
-.enso-note {{ background: rgba(0,212,180,0.07); border-left: 3px solid {COLORS['teal']};
-  border-radius: 8px; padding: 12px 16px; font-size: 12px; line-height: 1.5; }}
 """
 
-pn.extension(raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page(css=RAW_CSS)
 
 PHASES = load_phases()
 EVENTS = event_summary(PHASES)
@@ -101,13 +97,23 @@ SHORT_NAME = {
 }
 
 
-def _roni_at(peak_date: pd.Timestamp) -> float | None:
+def _roni_peak(ev: pd.Series) -> float | None:
+    """The event's RONI extreme. Reading it at the event midpoint, as this once did,
+    showed +1.33 for 2026 while the series had already reached +2.12."""
     if _RONI is None:
         return None
-    row = _RONI.iloc[(_RONI["date"] - peak_date).abs().argmin()]
-    if abs((row["date"] - peak_date).days) > 75:
+    s = _RONI.loc[_RONI["date"].between(ev["start"], ev["end"]), "roni"].dropna()
+    if s.empty:
         return None
-    return float(row["roni"])
+    return float(s.max() if ev["phase"] == "El Nino" else s.min())
+
+
+def _landmark(ev: pd.Series) -> dict | None:
+    """Curated facts, for El Niño events only: the La Niñas of 1983 and 1998-2000 share
+    a year with one and were being billed for its $4.1T and $5.7T."""
+    if ev["phase"] != "El Nino":
+        return None
+    return LANDMARK_FACTS.get(ev["end"].year) or LANDMARK_FACTS.get(ev["start"].year)
 
 
 def _commodity_moves(peak_date: pd.Timestamp, window: int = 24) -> list[tuple[str, float]]:
@@ -131,12 +137,12 @@ def _card(ev: pd.Series) -> str:
     accent = PHASE_COLOR.get(ev["phase"], COLORS["neutral"])
     start, end = pd.Timestamp(ev["start"]), pd.Timestamp(ev["end"])
     months = (end.year - start.year) * 12 + (end.month - start.month) + 1
-    roni = _roni_at(pd.Timestamp(ev["start"]) + (end - start) / 2)
+    roni = _roni_peak(ev)
     roni_html = (f"<div class='evt-metric'><div class='v' style='color:{COLORS['el_nino']}'>"
                  f"{roni:+.2f}</div><div class='l'>RONI peak*</div></div>"
                  if roni is not None else "")
 
-    facts = LANDMARK_FACTS.get(end.year) or LANDMARK_FACTS.get(start.year)
+    facts = _landmark(ev)
 
     # Commodity chips ONLY for landmark events with documented teleconnection
     # responses — otherwise the post-event window naively captures unrelated
@@ -157,7 +163,7 @@ def _card(ev: pd.Series) -> str:
     return (
         f"<div class='evt-card' style='--accent:{accent}'>"
         f"<div class='evt-head'><span class='evt-phase' style='color:{accent}'>"
-        f"{ev['phase']}</span><span class='evt-badge'>{ev['intensity']}</span></div>"
+        f"{PHASE_NAME[ev['phase']]}</span><span class='evt-badge'>{ev['intensity']}</span></div>"
         f"<div class='evt-period'>{start:%b %Y} – {end:%b %Y} · {months} months</div>"
         f"<div class='evt-metrics'>"
         f"<div class='evt-metric'><div class='v' style='color:{COLORS['teal']}'>"
@@ -184,15 +190,15 @@ def build_app() -> pn.viewable.Viewable:
         "post-event commodity moves · economic cost (Callahan & Mankin 2023)</p></div>")
 
     phase = pn.widgets.RadioButtonGroup(
-        name="Phase", options=["El Nino", "La Nina", "All"], value="El Nino",
+        name="Phase", options={**{v: k for k, v in PHASE_NAME.items()}, "All": "All"}, value="El Nino",
         button_type="default")
 
     cards = pn.bind(build_cards, phase_filter=phase)
 
     note = pn.pane.HTML(
         "<div class='enso-note'>Events use the official ±0.5°C / 5-overlapping-season "
-        "definition (ONI). <b>*RONI peak</b> is our ERSST-computed RONI at the event "
-        "centre (fixed 1991–2020 base), note how recent strong events read cooler "
+        "definition (ONI). <b>*RONI peak</b> is the extreme of our ERSST-computed RONI within the "
+        "event (fixed 1991–2020 base); recent strong events read cooler "
         "under RONI. Commodity chips (shown only for landmark events with documented "
         "responses) give the <i>largest</i> move in the 18 months after the event end "
         "(World Bank Pink Sheet, nominal USD; data ends 2024-12 so the latest event's "

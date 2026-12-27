@@ -42,7 +42,7 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _DASH_DIR / "components", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, FONT_FAMILY, load_oni  # noqa: E402
+from theme import COLORS, CACHE_DIR, FONT_FAMILY, load_oni, nav_html, setup_page  # noqa: E402
 from oni_gauge import build_gauge  # noqa: E402
 
 try:
@@ -73,16 +73,9 @@ DEEP_DIVES: dict[str, tuple[str, str]] = {
 }
 
 RAW_CSS = f"""
-:host, body {{ background-color:{COLORS['bg']}; color:{COLORS['text']}; }}
 .rd {{ background:#070b14; border:1px solid {_LINE}; border-radius:14px; overflow:hidden; }}
 .cmd {{ display:flex; align-items:center; gap:7px; padding:9px 14px; background:#0a1020;
   border-bottom:1px solid {_LINE}; font:600 11.5px/1 ui-monospace,monospace; flex-wrap:wrap; }}
-.cmd .go {{ color:{COLORS['teal']}; font-weight:800; letter-spacing:.5px; }}
-.cmd .fn {{ color:#aeb8cc; background:#141c30; border:1px solid {_LINE}; padding:5px 9px; border-radius:5px; }}
-.cmd .fn.on {{ color:#070b14; background:{COLORS['teal']}; border-color:{COLORS['teal']}; }}
-.cmd a.fn {{ text-decoration:none; cursor:pointer; transition:.15s; }}
-.cmd a.fn:hover {{ border-color:{COLORS['teal']}; color:{COLORS['text']}; }}
-.cmd a.fn.on:hover {{ color:#070b14; }}
 .cmd .live {{ margin-left:auto; color:{COLORS['el_nino']}; }}
 .cmd .live::before {{ content:'\\25cf'; margin-right:5px; animation:bl 1.4s infinite; }}
 @keyframes bl {{ 50%{{opacity:.3}} }}
@@ -90,7 +83,7 @@ RAW_CSS = f"""
 .tick .run {{ display:inline-block; padding-left:100%; animation:mar 34s linear infinite;
   font:600 11px ui-monospace,monospace; color:#aeb8cc; }}
 .tick b.u {{ color:{COLORS['la_nina']} }} .tick b.d {{ color:{COLORS['el_nino']} }}
-.tick .sep {{ color:#445; margin:0 14px; }}
+.tick .sep {{ color:{COLORS['muted']}; margin:0 14px; }}
 @keyframes mar {{ from{{transform:translateX(0)}} to{{transform:translateX(-100%)}} }}
 .h {{ font:700 9px/1 ui-monospace,monospace; letter-spacing:1.3px; text-transform:uppercase;
   color:{COLORS['neutral']}; margin:0 0 9px; }}
@@ -127,7 +120,7 @@ RAW_CSS = f"""
   padding:11px 15px; font-size:11.5px; color:{COLORS['text']}; line-height:1.55; margin-top:14px; }}
 """
 
-pn.extension("plotly", raw_css=[RAW_CSS], sizing_mode="stretch_width")
+setup_page("plotly", css=RAW_CSS)
 
 _PLOTLY_CFG = {"displayModeBar": False, "responsive": True}
 
@@ -215,9 +208,9 @@ def build_exposure_map(exp: pd.DataFrame) -> go.Figure:
                        "<extra></extra>"),
     ))
     fig.update_geos(bgcolor="#0a1224", showframe=False, showcoastlines=False,
-                   showland=True, landcolor="#101a30", showocean=True, oceancolor="#0a1224",
+                   showland=True, landcolor="#101a30", showocean=True, oceancolor="#0a1224", showlakes=False,
                    projection_type="natural earth", lataxis_range=[-58, 78])
-    fig.update_layout(height=340, margin=dict(l=0, r=0, t=0, b=0),
+    fig.update_layout(height=470, margin=dict(l=0, r=0, t=0, b=0),
                       paper_bgcolor="rgba(0,0,0,0)", geo=dict(bgcolor="rgba(0,0,0,0)"),
                       font=dict(family=FONT_FAMILY, color=COLORS["text"]),
                       hoverlabel=dict(bgcolor=COLORS["surface"],
@@ -347,7 +340,12 @@ def _ticker(latest_oni: float, exp: pd.DataFrame, fc: pd.DataFrame) -> str:
     arrow = "u" if latest_oni < 0 else "d"
     items = [
         f"Niño-3.4 ONI <b class='{arrow}'>{latest_oni:+.2f}°C</b>",
-        f"Ensemble peak <b class='d'>{peak['mean']:+.2f}°C</b> by {peak['date']:%b %Y}",
+        # Once the observed ONI tops every forecast month, "peak ... by" points at a peak
+        # that already happened.
+        (f"Ensemble peak <b class='d'>{peak['mean']:+.2f}°C</b> by {peak['date']:%b %Y}"
+         if peak["mean"] > latest_oni else
+         f"Ensemble has ONI easing to <b class='d'>{ens['mean'].iloc[-1]:+.2f}°C</b> "
+         f"by {ens['date'].iloc[-1]:%b %Y}"),
     ]
     for _, r in top.iterrows():
         items.append(f"{r['name']} {r['commodity'].split(',')[0]} "
@@ -356,7 +354,7 @@ def _ticker(latest_oni: float, exp: pd.DataFrame, fc: pd.DataFrame) -> str:
         vd = pd.read_parquet(CACHE_DIR / "landing_verdicts.parquet")
         n_pass = int(vd["cls"].isin(("causal", "mod")).sum())
         items.append(f"Causal guard: <b class='d'>{n_pass} of {len(vd)}</b> ONI→price links "
-                     f"beat their surrogate null")
+                     f"pass the full causal test")
     except Exception:
         # The strip below already degrades without this cache; the ticker follows suit
         # rather than taking the page down over a decoration.
@@ -387,19 +385,9 @@ def build_app() -> pn.viewable.Viewable:
         "El Niño-ish" if latest_oni >= 0.5 else
         "La Niña-ish" if latest_oni <= -0.5 else "ENSO-Neutral")
 
-    # --- command bar + ticker (chips are REAL links to every page) ---
-    nav = [("DESK", "/", True), ("MONITOR", "/01_enso_monitor", False),
-           ("MAP", "/02_global_map", False), ("FCST", "/03_forecast", False),
-           ("IMPACT", "/04_sector_impact", False), ("CAUSAL", "/05_causation", False),
-           ("HIST", "/06_historical", False), ("INDIA", "/07_india", False),
-           ("SEASIA", "/08_seasia", False), ("BRAZIL", "/11_brazil", False),
-           ("AUS", "/12_australia", False), ("PERU", "/13_peru", False),
-           ("METHOD", "/09_methodology", False), ("STATUS", "/10_status", False)]
-    chips = "".join(
-        f"<a class='fn{' on' if on else ''}' href='{href}'>{label}</a>"
-        for label, href, on in nav)
+    # --- command bar + ticker ---
     cmd = pn.pane.HTML(
-        "<div class='cmd'><span class='go'>ENSO&lt;GO&gt;</span>" + chips
+        "<div class='cmd'>" + nav_html("")
         + f"<span class='live'>LIVE · NOAA CPC · {status} · ONI {asof} "
         f"(3-mo mean, ctr. {asof_ctr})"
         + (f" · Niño-3.4 wk {wk.week_date:%d %b} {wk.anom:+.1f}°C" if wk else "")
@@ -436,7 +424,7 @@ def build_app() -> pn.viewable.Viewable:
     map_col = pn.Column(
         pn.pane.HTML("<div class='h' style='padding:8px 8px 0'>ENSO "
                      f"<span style='color:{COLORS['teal']}'>EXPOSURE INDEX</span> · by country "
-                     "<span style='color:#5b6577;font-weight:400;text-transform:none;"
+                     "<span style='color:#7e8aa3;font-weight:400;text-transform:none;"
                      "letter-spacing:0'>· coral = dry-impact · blue = wet-impact · "
                      "hover for detail; use the leaderboard → or nav bar to drill in</span></div>",
                      margin=0),
@@ -473,9 +461,10 @@ def build_app() -> pn.viewable.Viewable:
     disclaimer = pn.pane.HTML(
         "<div class='disc'><b>What you're looking at.</b> A constructed <b>ENSO Exposure Index</b> "
         "(50% computed peak lagged ONI–commodity correlation + 50% curated structural exposure) "
-        "ranks where an ENSO swing reprices commodity &amp; sector risk. Click <b>India</b> or "
-        "<b>SE Asia</b> in the leaderboard for the live deep-dive. The causal strip below is the "
-        "honesty layer, it shows which ONI→price links actually survive testing (few do). "
+        "ranks where an ENSO swing reprices commodity &amp; sector risk. Rows marked <b>OPEN</b> "
+        "in the leaderboard lead to a region deep-dive. The causal strip above is the "
+        "honesty layer: it shows which ONI→price links survive testing, currently "
+        f"{int(verdicts['cls'].isin(('causal', 'mod')).sum())} of {len(verdicts)}. "
         "ONI/forecast are live NOAA CPC; the index blends computed correlations with curated weights "
         "and is a research construct, not an official product.</div>", margin=0)
 

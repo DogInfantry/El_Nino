@@ -18,7 +18,7 @@ both at this registry is what stops the CI gate and the UI from drifting apart.
 
 Kinds
 -----
-live      fetched at page load, never cached-stale (advisory, weekly nowcast)
+live      re-read every 30 min by the running desk (app.py) (advisory, weekly nowcast)
 feed      refreshed by the monthly cron; should move on a known cadence
 snapshot  a dated upstream file that does not advance — by decision, with a reason
 static    a fixed historical dataset that will never advance
@@ -68,11 +68,11 @@ REGISTRY: tuple[Source, ...] = (
            expected_lag_days=75),
     Source("Weekly Niño-3.4 SST anomaly", "live",
            "https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for", 7, "weekly_nino34.parquet",
-           "Read live at page load; the parquet is only the offline fallback. "
+           "Re-read every 30 minutes by the running desk; the parquet is only the offline fallback. "
            "NOT comparable to the ONI's ±0.5 °C thresholds — different product and cadence."),
     Source("ENSO Diagnostic Discussion", "live",
            "https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/", 31, None,
-           "Fetched at page load and parsed from PDF. Never cached, so never stale."),
+           "Re-read every 30 minutes by the running desk and parsed from PDF. No parquet cache."),
     Source("ERSSTv5 SST grids", "feed",
            "https://downloads.psl.noaa.gov/Datasets/noaa.ersst.v5/", 31,
            "sst_anomaly_grids.parquet",

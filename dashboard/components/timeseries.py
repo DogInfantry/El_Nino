@@ -125,7 +125,8 @@ def build_oni_timeseries(
             text=title or f"{index_label}, Niño-3.4 SST anomaly (1950–present)",
             font=dict(size=16),
         ),
-        height=420,
+        height=440,
+        margin=dict(t=74),
         yaxis=dict(
             title="Anomaly (°C)",
             gridcolor="rgba(138,148,166,0.12)",
