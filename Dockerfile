@@ -28,9 +28,12 @@ COPY --chown=user . .
 
 EXPOSE 7860
 
-# app.py serves the landing at "/" and the other 8 pages at their route slugs
+# app.py serves the landing at "/" and the other pages at their route slugs
 # (the exact names the landing's nav bar + leaderboard link to). PORT and the
 # allowed websocket origin (the Space's public host) come from the environment.
+# BOKEH_RESOURCES=cdn: the browser fetches Bokeh, Panel and Plotly compressed from their
+# CDNs. The Space serves them uncompressed, 7.7 MB on a first visit against about 2.4 MB.
 ENV PORT=7860 \
-    WS_ORIGIN=doginfantry-enso-macro-risk-desk.hf.space
+    WS_ORIGIN=doginfantry-enso-macro-risk-desk.hf.space \
+    BOKEH_RESOURCES=cdn
 CMD ["python", "app.py"]

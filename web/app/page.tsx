@@ -81,7 +81,6 @@ export default function Home() {
       </div>
 
       <section className="hero">
-        <div className="backdrop" />
         <h1>
           ENSO <span className="accent">Macro Risk Desk</span>
         </h1>
@@ -121,7 +120,7 @@ export default function Home() {
           <img src="/assets/global-map.png" alt="Global SST anomaly map" loading="lazy" />
           <div className="label">
             <b>Global Map</b>
-            <span>ERSSTv5 anomalies, Ni&ntilde;o-3.4 box, teleconnections</span>
+            <span>Play five El Ni&ntilde;os month by month, or subtract one</span>
           </div>
         </a>
         <a className="card" href={`${APP}05_causation`}>

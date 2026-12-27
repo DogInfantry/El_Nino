@@ -5,8 +5,20 @@ colorFrom: blue
 colorTo: indigo
 sdk: docker
 app_port: 7860
-pinned: false
+pinned: true
 short_description: ENSO commodity risk desk, causal-tested teleconnections
+thumbnail: https://el-nino-green.vercel.app/assets/preview.png
+tags:
+  - climate
+  - enso
+  - el-nino
+  - commodities
+  - causal-inference
+  - time-series
+  - forecasting
+  - dashboard
+  - panel
+  - plotly
 ---
 
 # ENSO Macro Risk Desk

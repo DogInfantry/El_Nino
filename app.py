@@ -18,6 +18,7 @@ import re
 import sys
 import threading
 import time
+from html import escape
 from pathlib import Path
 
 import panel as pn
@@ -49,10 +50,31 @@ _ROUTE = {
 }
 
 
-# Bokeh's page template has no viewport tag, so phones laid the desk out at 980 px and
-# shrank it. The rule that stacks columns on a phone is in theme.BASE_CSS.
-PAGE_HEAD = ("{% block postamble %}<meta name='viewport' "
-             "content='width=device-width, initial-scale=1'>{% endblock %}")
+SITE = "ENSO Macro Risk Desk"
+APP_URL = "https://doginfantry-enso-macro-risk-desk.hf.space"
+# Served by the Vercel front door; scripts/take_screenshots.py draws it.
+PREVIEW_IMAGE = "https://el-nino-green.vercel.app/assets/preview.png"
+
+
+def page_head(slug: str, title: str) -> str:
+    """The tags Bokeh's page template leaves out, as a Jinja override of one block.
+
+    Viewport: without it phones lay the desk out at 980 px and shrink it (the rule that
+    stacks columns is in theme.BASE_CSS). The rest is what LinkedIn, Slack and the like
+    read to draw a link preview. The description is the canonical line in docs/ABOUT.md.
+    """
+    about = (ROOT / "docs" / "ABOUT.md").read_text(encoding="utf-8")
+    line = re.search(r"<!-- oneline:start -->\s*(.*?)\s*<!-- oneline:end -->", about, re.S)
+    description = escape(" ".join(line.group(1).split()) if line else SITE)
+    tags = {"og:type": "website", "og:site_name": SITE, "og:title": escape(title),
+            "og:description": description, "og:url": f"{APP_URL}/{slug}",
+            "og:image": PREVIEW_IMAGE, "og:image:width": "1200", "og:image:height": "630"}
+    return ("{% block postamble %}"
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<meta name="description" content="{description}">'
+            '<meta name="twitter:card" content="summary_large_image">'
+            + "".join(f'<meta property="{k}" content="{v}">' for k, v in tags.items())
+            + "{% endblock %}")
 
 
 def _factory(stem: str):
@@ -64,6 +86,7 @@ def _factory(stem: str):
     `panel serve <file>` does) and capture whatever object it marks ``.servable()``.
     """
     path = PAGES / f"{stem}.py"
+    head = page_head(_ROUTE[stem], titles()[_ROUTE[stem]])
     code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
 
     def _build():
@@ -81,7 +104,7 @@ def _factory(stem: str):
             pn.viewable.Viewable.servable = orig
         root = captured[-1]
         if pn.state.curdoc is not None:
-            pn.state.curdoc.template = PAGE_HEAD
+            pn.state.curdoc.template = head
         if stem != "00_landing":  # the landing draws the menu inside its command bar
             root.insert(0, pn.pane.HTML(nav_html(_ROUTE[stem]), margin=(0, 0, 12, 0)))
         return root
@@ -94,12 +117,11 @@ def titles() -> dict[str, str]:
 
     Panel applies the title after the page is built, so it has to be known up front.
     """
-    site = "ENSO Macro Risk Desk"
     out = {}
     for stem, slug in _ROUTE.items():
         src = (PAGES / f"{stem}.py").read_text(encoding="utf-8")
         name = re.findall(r'\.servable\(\s*title="([^"]+)"', src)[-1]
-        out[slug] = name if site in name else f"{name}, {site}"
+        out[slug] = name if SITE in name else f"{name}, {SITE}"
     return out
 
 

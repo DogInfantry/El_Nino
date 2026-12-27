@@ -1,6 +1,6 @@
 :root{
   --bg:#0a0e1a; --surface:#141929; --el-nino:#f4623a; --la-nina:#3a9af4;
-  --neutral:#8a94a6; --teal:#00d4b4; --text:#e8edf5; --muted:#5b6577;
+  --neutral:#8a94a6; --teal:#00d4b4; --text:#e8edf5; --muted:#7e8aa3;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{
@@ -33,12 +33,6 @@ a:hover{text-decoration:underline}
 
 /* hero */
 .hero{position:relative; padding:64px 0 40px; overflow:hidden}
-.hero .backdrop{
-  position:absolute; inset:0; opacity:.35; pointer-events:none;
-  background:url("/assets/hero.svg") center/cover no-repeat;
-  mask-image:linear-gradient(to bottom, rgba(0,0,0,.9), transparent);
-  -webkit-mask-image:linear-gradient(to bottom, rgba(0,0,0,.9), transparent);
-}
 .hero h1{font-size:clamp(26px,4.5vw,44px); letter-spacing:.5px; position:relative}
 .hero h1 .accent{color:var(--el-nino)}
 .hero p.thesis{position:relative; margin-top:14px; max-width:640px; color:var(--neutral); font-size:15px}

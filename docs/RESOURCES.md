@@ -158,8 +158,8 @@ Variable names reserved and documented in `.env.example`, read by nothing today:
 
 Places where one edit silently needs a second.
 
-- **The tagline lives in two SVGs.** `assets/hero.svg` and `web/public/assets/hero.svg` both
-  bake it into `<text>`. Change one and the rendered hero contradicts the prose beside it.
+- **Screenshots live in two folders.** `assets/` for the README and `web/public/assets/` for
+  the front door. `scripts/take_screenshots.py` writes both; do not replace one by hand.
 - **The palette lives twice.** `dashboard/theme.py` `COLORS` and `web/app/globals.css`
   `:root` custom properties carry the same values, unshared.
 - **Ten stylesheet blocks.** Every page family builds its own f-string CSS and injects it

@@ -150,7 +150,8 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **38 tests**, no network |
+| `tests/test_core.py` | **39 tests**, no network |
+| `scripts/take_screenshots.py` | Retakes the README and front-door screenshots and draws `preview.png`, the link-preview card |
 | `scripts/check_pages.py` | Opens all 14 pages in Chrome; at desktop and phone size; fails on a missing menu, text under 3:1 contrast, zero-width charts, sideways scrolling or JS errors. **Run it before every push** |
 | `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
 | `scripts/refresh_data.py` | Chains ingest→process in order; `DATE_CACHES` regression gate |
@@ -163,7 +164,7 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 38 tests pass; deploy live and healthy.
+- **All 14 pages build**; 39 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
@@ -226,7 +227,7 @@ caches only.
   `Coffee, Arabica` entry, so page 11 is permanently UNTESTED and gated to WATCH.
   The fail-safe is working as designed; whether to add Arabica to the verdict pass
   is an open decision.
-- **`web/` advertises 4 of 14 pages** and has no Open Graph or Twitter card tags.
+- **`web/` advertises 4 of 14 pages.**
 - **New data sources evaluated, not wired.** data.gov.in Agmarknet and FRED. See
   `docs/RESOURCES.md` for endpoints, series IDs and why neither was taken.
 - **IITM AISMR dropped** — TLS chain failure, see Gotchas.
@@ -239,11 +240,13 @@ caches only.
 Phases 1 and 2 of the plan approved 2026-12-27 (readability, menu, NOAA polling, wrong
 claims, new map) are live.
 
-**Phase 3 is on branch `feat/phone-links-hover`, committed locally, NOT pushed:** phone
-layout, clickable landing map, shareable URLs, unified hover, 5y/20y/All buttons.
-
-**Phase 4 (approved in outline, not started):** `BOKEH_RESOURCES=cdn` in the Dockerfile (7.7 MB → 2.4 MB first visit),
-social preview tags, Space card tags, fresh screenshots.
+**Phases 3 and 4 are on branch `feat/first-impressions`, committed locally, NOT pushed**
+(it contains `feat/phone-links-hover`). Phase 3: phone layout, clickable landing map,
+shareable URLs, unified hover, range buttons. Phase 4: `BOKEH_RESOURCES=cdn` (7.7 MB to
+2.4 MB on a first visit), link-preview tags on every page and the front door, Space card
+tags and thumbnail, fresh screenshots. After the push, run `scripts/check_pages.py --base`
+on the live host and confirm `el-nino-green.vercel.app/assets/preview.png` loads: every
+preview tag points at it.
 
 **Owner decisions outstanding:**
 - Pink Sheet: World Bank now links a newer workbook (modified 2026-12-02) under a new
@@ -257,10 +260,10 @@ social preview tags, Space card tags, fresh screenshots.
 
 ## Next Steps (ordered)
 
-1. **Phase 4** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
+1. **Owner decisions** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
    remaining page-only blocks can fold in as they are touched.
-2. **`web/` front door.** It shows 4 of 14 pages, predates the "no link survives"
-   result, and ships no Open Graph tags. First thing a recruiter sees.
+2. **`web/` front door.** It shows 4 of 14 pages and does not mention the "no link
+   survives" result. First thing a recruiter sees.
 3. **Decide the Brazil question.** Either add `Coffee, Arabica` to
    `landing_causation.LINKS` so page 11 can carry a verdict, or state on the page
    why it cannot. Right now it silently reads WATCH forever.

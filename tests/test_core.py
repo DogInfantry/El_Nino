@@ -845,6 +845,28 @@ def test_hover_formats_do_not_start_with_a_plus() -> None:
         assert not hits, f"{path.name}: {hits}"
 
 
+def test_shared_page_links_carry_a_preview() -> None:
+    """Every page needs its own title, the canonical description and a real image."""
+    import app
+    from PIL import Image
+
+    about = (_ROOT / "docs" / "ABOUT.md").read_text(encoding="utf-8")
+    line = " ".join(re.search(r"oneline:start -->(.*?)<!-- oneline", about, re.S)[1].split())
+    titles = app.titles()
+    assert len(set(titles.values())) == len(titles), "two pages share a browser title"
+    for slug, title in titles.items():
+        head = app.page_head(slug, title)
+        for needed in ('name="viewport"', f'"og:title" content="{title}"', line,
+                       f"{app.APP_URL}/{slug}\"", app.PREVIEW_IMAGE):
+            assert needed in head, f"/{slug} lacks {needed}"
+
+    name = app.PREVIEW_IMAGE.rsplit("/", 1)[1]
+    image = _ROOT / "web" / "public" / "assets" / name
+    assert Image.open(image).size == (1200, 630)
+    assert f"assets/{name}" in (_ROOT / "web" / "app" / "layout.tsx").read_text("utf-8")
+    assert app.PREVIEW_IMAGE in (_ROOT / "deploy" / "hf" / "README.md").read_text("utf-8")
+
+
 def _run() -> None:
     tests = [v for k, v in globals().items() if k.startswith("test_")]
     for t in tests:
