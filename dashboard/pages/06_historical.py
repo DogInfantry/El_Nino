@@ -205,8 +205,7 @@ def build_app() -> pn.viewable.Viewable:
         "event (fixed 1991–2020 base); recent strong events read cooler "
         "under RONI. Commodity chips (shown only for landmark events with documented "
         "responses) give the <i>largest</i> move in the 18 months after the event end "
-        "(World Bank Pink Sheet, nominal USD; data ends 2024-12 so the latest event's "
-        "window is partial). Economic losses are ~5-year global GDP "
+        "(World Bank Pink Sheet, nominal USD). Economic losses are ~5-year global GDP "
         "estimates; 21st-century cumulative ENSO losses are projected up to ~$84T. "
         "Correlation ≠ causation, commodity moves have many drivers.</div>")
 

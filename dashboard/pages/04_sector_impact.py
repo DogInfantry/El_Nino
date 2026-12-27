@@ -193,10 +193,10 @@ def build_app() -> pn.viewable.Viewable:
         "price. Agricultural impacts typically lag the ONI peak by 6–24 months. "
         "Causal direction is tested with Granger / CCM in the "
         "<a href='/05_causation' style='color:#00d4b4'>Causation explorer</a>. Prices are nominal USD (World Bank Pink Sheet). "
-        "<b>Price coverage ends Dec 2024</b>: the World Bank's historical monthly "
-        "workbook is a periodic snapshot (last stamped Jan 2025), not a live feed. "
-        "Deliberate trade: this analysis needs decades of history for the lag "
-        "structure, not the current month. The ENSO index itself is current.</div>"
+        f"<b>Prices run to {WIDE.index.max():%b %Y}</b> and gain a month with each World Bank "
+        "release. Months through 2024 come from the full-precision edition; later ones from "
+        "the current edition, which rounds, so it extends the history rather than replacing "
+        "it.</div>"
     )
 
     return pn.Column(

@@ -120,9 +120,8 @@ def build_app() -> pn.viewable.Viewable:
         "3-month running mean stored under its <b>centre month</b>, so a perfectly current "
         "value carries a label ~75 days old. <b>Age</b> is that raw gap; <b>Behind</b> "
         "subtracts each source's structural label lag and is what actually indicates "
-        "lateness. Sources marked <b>SNAPSHOT</b> or <b>STATIC</b> have deliberate cutoffs "
-        "(the World Bank Pink Sheet ends 2024-12; the IMD subdivision set ends 2017) – "
-        "stated decisions, not neglect. <b>LIVE</b> sources are re-read from NOAA every "
+        "lateness. Sources marked <b>STATIC</b> have deliberate cutoffs "
+        "(the IMD subdivision set ends 2017), stated decisions, not neglect. <b>LIVE</b> sources are re-read from NOAA every "
         "30 minutes while the desk is running.</div>")
     return pn.Column(
         bar, note, pn.Column(_table(), css_classes=["st-note"]),

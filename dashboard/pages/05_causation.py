@@ -140,8 +140,8 @@ def _verdict(g_fwd, ccm, name, alpha) -> str:
                 f"p = {tested['ccm_p']:.3f}, which "
                 f"{'clears' if beats else 'does not clear'} {SURROGATE_ALPHA:g}.")
         if beats and not passed:
-            gate += (f" Granger fires at only {int(tested['granger_sig'])} of 24 lags in that "
-                     "run, so the link still reads weak.")
+            gate += (f" Granger fires at {int(tested['granger_sig'])} of 24 lags in that "
+                     f"run, and the desk asks for both, so the verdict is {tested['verdict']}.")
     return (f"<div class='enso-verdict'><b style='color:{color};font-size:17px'>"
             f"{head}</b><br><span style='color:{COLORS['text']}'>{gate}</span><br>"
             f"<span style='color:{COLORS['muted']}'><b>Live charts below, exploratory, no "

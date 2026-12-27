@@ -10,7 +10,7 @@ it was next expected to move.
 
 So every feed is declared here once, with its cadence and its kind, and the desk renders
 the answer instead of leaving a reader to guess. A source that is *deliberately* frozen
-(the Pink Sheet snapshot ends 2024-12; the IMD subdivision set ends 2017) reads as
+(the IMD subdivision set ends 2017) reads as
 SNAPSHOT — a stated decision, not neglect.
 
 `scripts/refresh_data.py` computes the same max-dates for its regression gate; pointing
@@ -78,11 +78,12 @@ REGISTRY: tuple[Source, ...] = (
            "sst_anomaly_grids.parquet",
            "~150 MB netCDF, gitignored. Host 502s intermittently — the cron retries once.",
            expected_lag_days=45),
-    Source("World Bank Pink Sheet", "snapshot",
-           "https://www.worldbank.org/en/research/commodity-markets", None, "commodities.parquet",
-           "Stable-UUID workbook ends 2024-12 by decision: splicing a second live source "
-           "risks corrupting the lag/Granger/CCM work that is the moat, for recency the "
-           "analysis does not need. Disclosed on page 04."),
+    Source("World Bank Pink Sheet", "feed",
+           "https://www.worldbank.org/en/research/commodity-markets", 31, "commodities.parquet",
+           "Full-precision edition through 2024-12, then the World Bank's current edition of the "
+           "same series, which rounds its history and so only extends it. A new edition is "
+           "refused unless it matches the overlap.",
+           expected_lag_days=45),
     Source("IMD 0.25° gridded rainfall", "feed",
            "https://www.imdpune.gov.in/cmpg/Griddata/Rainfall_25_NetCDF.html", 400,
            "monsoon_india_grid.parquet",

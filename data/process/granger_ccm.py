@@ -108,13 +108,15 @@ def _cross_map_skill(
     E: int,
     tau: int,
     lib_size: int,
-    n_pred: int = 200,
     rng: np.random.Generator | None = None,
 ) -> float:
     """Simplex cross-map: predict ``target_vals`` from ``source``'s manifold.
 
     High skill means the source's state space encodes the target — i.e. the
     target *drives* the source. Returns Pearson rho of predicted vs actual.
+
+    Every embedded point is scored. A random 200 used to be, and that draw alone moved
+    Robusta's rho between 0.04 and 0.35 across seeds.
     """
     from scipy.spatial import cKDTree
 
@@ -126,7 +128,7 @@ def _cross_map_skill(
     lib_rows = rng.choice(m, size=lib_size, replace=False)
     lib_pts, lib_idx = manifold[lib_rows], idx[lib_rows]
 
-    pred_rows = rng.choice(m, size=min(n_pred, m), replace=False)
+    pred_rows = np.arange(m)
     tree = cKDTree(lib_pts)
     k = E + 1
     # +1 neighbor in case the point itself is in the library (excluded below).

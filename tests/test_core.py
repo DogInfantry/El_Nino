@@ -586,13 +586,13 @@ def test_verdict_requires_beating_the_surrogate_null() -> None:
         "rho": [0.10, 0.30, 0.45, 0.05, 0.06, 0.07],
         "direction": ["ONI->target"] * 3 + ["target->ONI"] * 3,
     })
-    strong = {"p_value": 0.002, "null_mean": 0.10, "n_surrogates": 500}
+    strong = {"rho_obs": 0.6, "p_value": 0.002, "null_mean": 0.10, "n_surrogates": 500}
     assert _verdict(g, ccm, strong)[1] == "causal", "a significant link should pass"
 
-    failed = {"p_value": 0.40, "null_mean": 0.44, "n_surrogates": 500}
+    failed = {"rho_obs": 0.6, "p_value": 0.40, "null_mean": 0.44, "n_surrogates": 500}
     assert _verdict(g, ccm, failed)[1] == "weak", "rho 0.45 inside its null must not pass"
 
-    untested = {"p_value": float("nan"), "null_mean": float("nan"), "n_surrogates": 0}
+    untested = {"rho_obs": 0.6, "p_value": float("nan"), "null_mean": float("nan"), "n_surrogates": 0}
     assert _verdict(g, ccm, untested)[1] == "weak", "a NaN p-value must not open the gate"
     assert _verdict(g, ccm, None)[1] == "weak", "no surrogate dict must not open the gate"
 
@@ -865,6 +865,66 @@ def test_shared_page_links_carry_a_preview() -> None:
     assert Image.open(image).size == (1200, 630)
     assert f"assets/{name}" in (_ROOT / "web" / "app" / "layout.tsx").read_text("utf-8")
     assert app.PREVIEW_IMAGE in (_ROOT / "deploy" / "hf" / "README.md").read_text("utf-8")
+
+
+def test_new_price_editions_extend_the_history_and_never_rewrite_it() -> None:
+    """The current workbook rounds its history, and a changed unit would rewrite verdicts."""
+    import pink_sheet as ps
+
+    months = pd.date_range("2005-01-01", "2024-12-01", freq="MS")
+    later = pd.date_range("2005-01-01", "2026-11-01", freq="MS")
+
+    def edition(dates, price):
+        return pd.concat([pd.DataFrame({"date": dates, "commodity": c, "unit": "($/kg)",
+                                        "price": price, "source": "t"})
+                          for c in ps.CHECKED_COMMODITIES])
+
+    precise, current = edition(months, 0.4144), edition(later, 0.41)
+    out = ps.extend(precise, current)
+    assert (out[out["date"] <= ps.PRECISE_THROUGH]["price"] == 0.4144).all()
+    assert (out[out["date"] > ps.PRECISE_THROUGH]["price"] == 0.41).all()
+    assert out["date"].max() == pd.Timestamp("2026-11-01")
+    # Running it again on its own output must not drift.
+    pd.testing.assert_frame_equal(ps.extend(out, current), out)
+
+    for bad in (edition(later, 410.0), current[current["commodity"] != "Cocoa"]):
+        try:
+            ps.extend(precise, bad)
+        except ValueError:
+            continue
+        raise AssertionError("a mismatched edition was accepted")
+
+    assert ps.WORKBOOK_RE.search('href="https://x.org/2027/CMO-Historical-Data-Monthly.xlsx"')
+    assert not ps.WORKBOOK_RE.search('href="https://x.org/CMO-Historical-Data-Annual.xlsx"')
+
+
+def test_shown_rho_is_the_tested_rho() -> None:
+    """The landing once showed Robusta at 0.34 beside a p computed for 0.04."""
+    from granger_ccm import ccm_surrogate_test
+    from landing_causation import _verdict
+
+    rng = np.random.default_rng(3)
+    dates = pd.date_range("1990-01-01", periods=300, freq="MS")
+    a = pd.Series(np.sin(np.arange(300) / 6) + rng.normal(0, 0.4, 300), dates)
+    b = pd.Series(np.roll(a.to_numpy(), 2) + rng.normal(0, 0.6, 300), dates)
+    curve = ccm_convergence(a, b)
+    # Same number whatever the seed: nothing about the scoring is drawn at random now.
+    tests = [ccm_surrogate_test(a, b, n_surrogates=5, seed=k) for k in (0, 1)]
+    assert abs(tests[0]["rho_obs"] - tests[1]["rho_obs"]) < 1e-9
+    end = curve[curve["direction"] == "ONI->target"].sort_values("lib_size")["rho"].iloc[-1]
+    assert abs(end - tests[0]["rho_obs"]) < 1e-9
+    shown = _verdict(pd.DataFrame({"lag": [1], "p_value": [0.5]}), curve, tests[0])[3]
+    assert shown == tests[0]["rho_obs"]
+
+
+def test_landing_headline_says_which_test_failed() -> None:
+    page = _page("00_landing")
+    row = dict(commodity="Soybeans", cls="none", granger_sig=0, ccm_rho=0.28, ccm_p=0.006,
+               ccm_null=0.10)
+    beats = page._causation_lead(pd.DataFrame([row]))
+    assert "does beat" in beats and "significant at 0 of 24 lags" in beats
+    fails = page._causation_lead(pd.DataFrame([{**row, "ccm_p": 0.4}]))
+    assert "does not beat" in fails and "Not one of the 1" in fails
 
 
 def _run() -> None:

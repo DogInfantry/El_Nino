@@ -7,8 +7,16 @@ targets the canonical historical workbook rather than the latest dated bulletin.
 
 Data source (free, no auth)
 ---------------------------
-CMO-Historical-Data-Monthly.xlsx (monthly nominal USD prices, 1960-present)
-https://thedocs.worldbank.org/en/doc/5d903e848db1d1b83e0ec8f744e55570-0350012021/related/CMO-Historical-Data-Monthly.xlsx
+CMO-Historical-Data-Monthly.xlsx (monthly nominal USD prices, 1960-present), in two
+editions of the same series by the same publisher:
+
+* Through 2024-12, the January 2025 edition, which carries full precision.
+* After that, the edition the World Bank's commodity page links today. It covers the
+  whole history too, but **rounds** it: sugar in 1968 reads 0.04 against 0.0414, a 13%
+  error in some months, which is why it extends the series instead of replacing it.
+
+The current edition moves to a new address (each year, so far), so the address is read
+from the page. ``extend`` refuses an edition that does not match the overlap.
 
 Sheet layout ("Monthly Prices")
 -------------------------------
@@ -20,8 +28,9 @@ Missing values use sentinel text ("..", ellipsis) -> coerced to NaN.
 
 Caveats
 -------
-* This historical file is republished periodically; the embedded "Updated on"
-  date can lag the latest monthly bulletin by a few weeks.
+* The current edition is republished in the first days of each month with prices
+  through the month before. Its newest months can be revised, so everything after
+  2024-12 is re-read on every refresh.
 * Prices are *nominal* USD (not inflation-adjusted). Note this on any chart.
 
 Output
@@ -49,7 +58,11 @@ from _common import cache_path, get_session, is_fresh, save_parquet
 
 logger = logging.getLogger(__name__)
 
-PINK_SHEET_URL = (
+INDEX_URL = "https://www.worldbank.org/en/research/commodity-markets"
+WORKBOOK_RE = re.compile(r'https://[^"\s]+/CMO-Historical-Data-Monthly\.xlsx')
+# Last month taken from the full-precision edition below.
+PRECISE_THROUGH = pd.Timestamp("2024-12-01")
+PRECISE_URL = (
     "https://thedocs.worldbank.org/en/doc/"
     "5d903e848db1d1b83e0ec8f744e55570-0350012021/related/"
     "CMO-Historical-Data-Monthly.xlsx"
@@ -70,6 +83,12 @@ FOCUS_COMMODITIES: tuple[str, ...] = (
     "Liquefied natural gas, Japan",
 )
 
+# What the desk's verdicts and stances rest on, so what an extension must match.
+CHECKED_COMMODITIES = (*FOCUS_COMMODITIES, "Fish meal")
+# Median disagreement tolerated over the last ten overlapping years. Rounding alone gives
+# well under 1%; a changed unit or a shifted column does not.
+MAX_OVERLAP_ERROR = 0.02
+
 OUTPUT_COLUMNS = ["date", "commodity", "unit", "price", "source"]
 
 
@@ -89,15 +108,55 @@ def _parse_yyyymmm(values: pd.Series) -> pd.Series:
     return pd.to_datetime(cleaned, format="%Y-%m", errors="coerce")
 
 
-def fetch_pink_sheet(session: requests.Session | None = None) -> pd.DataFrame:
-    """Download and tidy the World Bank historical monthly price workbook."""
-    session = session or get_session()
-    resp = session.get(PINK_SHEET_URL, timeout=60)
+def _get(session: requests.Session, url: str) -> requests.Response:
+    resp = session.get(url, timeout=60)
     resp.raise_for_status()
+    return resp
 
-    raw = pd.read_excel(
-        io.BytesIO(resp.content), sheet_name=PRICES_SHEET, header=None
-    )
+
+def current_workbook_url(session: requests.Session) -> str:
+    """The address of today's edition, read from the World Bank's commodity page."""
+    match = WORKBOOK_RE.search(_get(session, INDEX_URL).text)
+    if match is None:
+        raise ValueError(f"No CMO-Historical-Data-Monthly.xlsx link on {INDEX_URL}")
+    return match.group(0)
+
+
+def extend(precise: pd.DataFrame, current: pd.DataFrame) -> pd.DataFrame:
+    """The precise history through :data:`PRECISE_THROUGH`, then ``current`` after it.
+
+    Raises if the two editions disagree by more than rounding where they overlap: the
+    causal verdicts rest on this series, and a quiet unit change would rewrite them.
+    """
+    precise = precise[precise["date"] <= PRECISE_THROUGH]
+    since = PRECISE_THROUGH - pd.DateOffset(years=10)
+    both = precise[precise["date"] > since].merge(
+        current, on=["commodity", "date"], suffixes=("", "_now"))
+    for name in CHECKED_COMMODITIES:
+        pair = both[both["commodity"] == name]
+        error = (pair["price_now"] / pair["price"] - 1).abs().median()
+        if not error <= MAX_OVERLAP_ERROR:  # NaN, a missing commodity, must fail too
+            raise ValueError(f"{name}: the current workbook differs from the history by "
+                             f"{error:.1%} (median) over the last ten shared years")
+    out = pd.concat([precise, current[current["date"] > PRECISE_THROUGH]])
+    return out.sort_values(["commodity", "date"]).reset_index(drop=True)[OUTPUT_COLUMNS]
+
+
+def fetch_pink_sheet(session: requests.Session | None = None) -> pd.DataFrame:
+    """The full monthly series: precise history plus every month published since."""
+    session = session or get_session()
+    current = parse_workbook(_get(session, current_workbook_url(session)).content)
+    path = cache_path("commodities.parquet")
+    # The committed cache already holds the precise history, so the old edition's address
+    # may disappear without breaking anything.
+    precise = (pd.read_parquet(path) if path.exists()
+               else parse_workbook(_get(session, PRECISE_URL).content))
+    return extend(precise, current)
+
+
+def parse_workbook(content: bytes) -> pd.DataFrame:
+    """Tidy one edition of the workbook into long format."""
+    raw = pd.read_excel(io.BytesIO(content), sheet_name=PRICES_SHEET, header=None)
 
     data_start = _find_data_start(raw.iloc[:, 0])
     # Commodity names sit two rows above the first data row; units one above.
@@ -131,7 +190,7 @@ def fetch_pink_sheet(session: requests.Session | None = None) -> pd.DataFrame:
     long = long.sort_values(["commodity", "date"]).reset_index(drop=True)
 
     logger.info(
-        "Fetched Pink Sheet: %d commodities, %d price points, %s -> %s",
+        "Parsed Pink Sheet: %d commodities, %d price points, %s -> %s",
         long["commodity"].nunique(),
         len(long),
         long["date"].min().date(),

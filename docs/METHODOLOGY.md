@@ -20,9 +20,9 @@ here has been validated against realised P&L, and no claim of predictive skill i
 the positioning layer.
 
 The honest headline from our own data: **ENSO → commodity-*price* links do not survive
-causal testing.** Of seven tested links, **none** clears the bar. All seven are WEAK ·
-confounded once cross-map skill is measured against a phase-randomized null that preserves
-each series' own seasonality. The clean, strong ENSO signal lives on the climate and production side
+causal testing.** Of seven tested links, **none** clears the bar, which asks for both
+Granger support and cross-map skill that beats a phase-randomized null preserving each
+series' own seasonality. The clean, strong ENSO signal lives on the climate and production side
 (monsoon rainfall, Maritime Continent drought), not in noisy monthly prices. Any page that
 implied otherwise would be selling a story the data does not support.
 
@@ -66,19 +66,20 @@ diverging palette. It is **not** a price direction.
 
 | iso3 | Country | Commodity | C (computed) | E (curated) | Index | sign |
 |---|---|---|---|---|---|---|
-| IDN | Indonesia | Palm oil | 0.58 | 0.85 | 71.3 | dry |
-| CIV | Côte d'Ivoire | Cocoa | 0.42 | 0.90 | 66.1 | dry |
-| MYS | Malaysia | Palm oil | 0.58 | 0.70 | 63.8 | dry |
-| AUS | Australia | Wheat, US HRW | 0.60 | 0.65 | 62.5 | dry |
-| GHA | Ghana | Cocoa | 0.42 | 0.80 | 61.1 | dry |
-| IND | India | Sugar, world | 0.31 | 0.80 | 55.3 | dry |
+| IDN | Indonesia | Palm oil | 0.55 | 0.85 | 70.0 | dry |
+| AUS | Australia | Wheat, US HRW | 0.62 | 0.65 | 63.3 | dry |
+| MYS | Malaysia | Palm oil | 0.55 | 0.70 | 62.5 | dry |
+| CIV | Côte d'Ivoire | Cocoa | 0.35 | 0.90 | 62.5 | dry |
+| PER | Peru | Fish meal | 0.39 | 0.85 | 62.1 | wet |
+| GHA | Ghana | Cocoa | 0.35 | 0.80 | 57.5 | dry |
+| IND | India | Sugar, world | 0.29 | 0.80 | 54.6 | dry |
 | ARG | Argentina | Soybeans | 0.38 | 0.70 | 54.2 | mixed |
-| THA | Thailand | Sugar, world | 0.31 | 0.60 | 45.3 | dry |
-| BRA | Brazil | Coffee, Arabica | 0.15 | 0.75 | 44.8 | mixed |
+| THA | Thailand | Sugar, world | 0.29 | 0.60 | 44.6 | dry |
+| VNM | Vietnam | Coffee, Robusta | 0.14 | 0.70 | 41.9 | dry |
 | USA | United States | Soybeans | 0.38 | 0.45 | 41.7 | mixed |
-| VNM | Vietnam | Coffee, Robusta | 0.08 | 0.70 | 39.2 | dry |
+| BRA | Brazil | Coffee, Arabica | 0.07 | 0.75 | 41.0 | mixed |
 
-Half the score is data, half is a documented opinion. Treat the ranking as opinionated.
+Values from the December 2026 refresh. Half the score is data, half is a documented opinion. Treat the ranking as opinionated.
 
 ---
 
@@ -118,17 +119,24 @@ rests on.
 An untested link does not pass. A missing or failed surrogate run leaves `p = NaN`, and the
 gate treats that as failure, so a silent error downgrades rather than promotes.
 
-**Current results: none of the seven links survives. Every one is `WEAK · confounded`.**
-The figures here are from the December 2026 refresh; the landing strip carries the current
-ones. Palm oil and Wheat were `MODERATE` before the surrogate gate and no longer are
-(`p = 0.17` and `p = 0.42`). The most instructive case is Robusta: it carries the **highest**
-raw `ρ = 0.34` on the board and the **worst** `p = 0.97`, against a null averaging
-`ρ = 0.23` on its own. The number previously quoted as this desk's strongest causal evidence is
-indistinguishable from chance. Only Soybeans beats its null (`p = 0.024`), and
-Granger fires on just 1 of its 24 lags, so it stays `WEAK`.
+Skill is scored on **every** embedded point. Until 2026-12-27 it was scored on 200 points
+drawn at random, and that draw alone moved Robusta's `ρ` between 0.04 and 0.35 across seeds.
+The `ρ` shown is the one the `p` was computed for.
+
+**Results at the December 2026 refresh: none of the seven links survives.** These figures are
+dated; the landing strip carries the current ones. Palm oil (`p = 0.26`) and Wheat
+(`p = 0.07`) were `MODERATE` before the surrogate gate and no longer are. Robusta, whose raw
+`ρ = 0.32` this desk once quoted as its strongest causal evidence, sits level with its null:
+`ρ = 0.21` against `0.21`.
+
+**Soybeans is the instructive case.** It has the highest `ρ` on the board (`0.28`) and beats
+its null comfortably (`p = 0.006`), yet reads `NONE`, because Granger fires on 0 of 24 lags and
+the skill does not grow with library size. A nonlinear link that Granger cannot see is
+possible, and this table does not rule one out. The rule asks for both tests all the same, and
+it was written before this result, so it is not relaxed to admit it.
 
 Granger over-detects (palm fires on 14 of 24 lags), CCM declines to confirm it, and the
-surrogate test now declines to confirm CCM, which is the whole reason all three are run.
+surrogate test declines to confirm CCM, which is the whole reason all three are run.
 
 The live charts on page 05 do **not** run surrogates: 500 extra cross-map passes per
 commodity is a precompute cost, not a page-load cost. That page therefore leads with the
@@ -215,8 +223,7 @@ a snapshot of the committed cache, and the live values are on the desk itself.
 - Selecting the peak lag from 25 candidates inflates `|r|`; no multiple-comparison
   correction is applied, which is another reason the causal gate, not the correlation, sets
   the stance.
-- Prices end **2024-12** (below), so the correlation is fitted on history while the state is
-  current. A stance is a conditional expectation, not an observed relationship holding today.
+- The correlation is fitted on decades of history while the state is current. A stance is a conditional expectation, not an observed relationship holding today.
 
 ---
 
@@ -231,9 +238,13 @@ a snapshot of the committed cache, and the live values are on the desk itself.
   cadence. It is never compared against the ONI's ±0.5 °C event thresholds. Only
   `wksst9120.for` is live; `wksst8110.for` is frozen at 27 Jan 2021 yet still returns HTTP
   200, so fetching it would silently ship years-old data.
-- **World Bank Pink Sheet ends 2024-12**, by decision. Splicing a second live price source
-  risks corrupting the lag / Granger / CCM work that is this project's moat, in exchange for
-  recency the analysis does not need. Disclosed on the Sector Impact page.
+- **Commodity prices come from two editions of one World Bank series.** Months through
+  2024-12 are from the January 2025 workbook, which carries full precision. Later months are
+  read from the edition the World Bank links today, and re-read on every refresh because recent
+  prices get revised. That edition also covers the whole history but rounds it: sugar in 1968
+  reads 0.04 against 0.0414, which would distort the early log prices the tests rest on. An
+  edition is refused if any commodity the desk uses differs from the overlap by more than 2%
+  (median, last ten shared years). Prices stopped at 2024-12 until 2026-12-27.
 - **India monsoon rainfall now comes from IMD's 0.25° gridded daily product**, 1950–2024,
   area-weighted by cos(lat) over valid cells; see the validation note below. The old
   36-subdivision set (frozen 1901–2017, all-India as an *unweighted* subdivision mean) is

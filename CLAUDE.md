@@ -150,7 +150,7 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **39 tests**, no network |
+| `tests/test_core.py` | **42 tests**, no network |
 | `scripts/take_screenshots.py` | Retakes the README and front-door screenshots and draws `preview.png`, the link-preview card |
 | `scripts/check_pages.py` | Opens all 14 pages in Chrome; at desktop and phone size; fails on a missing menu, text under 3:1 contrast, zero-width charts, sideways scrolling or JS errors. **Run it before every push** |
 | `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
@@ -164,14 +164,14 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 39 tests pass; deploy live and healthy.
+- **All 14 pages build**; 42 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
   mounted from `app.py` via `extra_patterns`. **No `mcp_server.py` exists**; that
   half was never built.
-- **Surrogate significance:** shipped (`7ed5cc3`). All seven ONI→price links now
-  read `WEAK · confounded`, so the causal gate caps **every** region at WATCH.
+- **Surrogate significance:** shipped (`7ed5cc3`). No ONI→price link
+  passes, so the causal gate caps **every** region at WATCH.
 - **Three more regions** (`d8cddee`) and **EM-DAT bubbles** (`1ba1b73`).
 - **Copy layer:** `docs/ABOUT.md` single-sources the project description across
   README, HF card and web meta, gated by `test_about_copy_is_single_sourced`.
@@ -237,7 +237,13 @@ caches only.
 
 ## Active Task
 
-**NOTHING IN FLIGHT.** All four phases of the plan approved 2026-12-27 are live: readability,
+**Branch `feat/fresh-prices`, committed locally, NOT pushed:** commodity prices extended from
+2024-12 to 2026-11 and refreshed monthly from now on; cross-map skill scored on every point.
+Result: still 0 of 7 links pass, every stance WATCH. Soybeans moved WEAK to NONE although it
+beats its null (p=0.006): Granger fires at 0 of 24 lags. **Owner may want to look at that rule;
+do not relax it to admit one result.**
+
+All four phases of the plan approved 2026-12-27 are live: readability,
 menu, NOAA polling and corrected claims; the map player; phone layout, shareable URLs, click-
 through and unified hover; CDN scripts, link previews, Space tags and fresh screenshots. All
 14 live pages passed `scripts/check_pages.py --base` at desktop and phone size. Every preview
@@ -246,11 +252,6 @@ tag points at `el-nino-green.vercel.app/assets/preview.png`, so keep that file a
 Watch the 2027-01-06 refresh: the first cron run to write the wide SST cache.
 
 **Owner decisions outstanding:**
-- Pink Sheet: World Bank now links a newer workbook (modified 2026-12-02) under a new
-  document id. Same publisher, so a replacement, not a splice, but it reruns every verdict.
-- The landing's cross-map ρ is scored on 200 random points and is mostly sampling noise
-  (Robusta shows 0.34, the tested value is 0.04). All-points scoring is stable; a trial kept
-  all seven links WEAK.
 - No LICENSE file, though the copy says open source.
 
 ---
@@ -264,8 +265,8 @@ Watch the 2027-01-06 refresh: the first cron run to write the wide SST cache.
 3. **Decide the Brazil question.** Either add `Coffee, Arabica` to
    `landing_causation.LINKS` so page 11 can carry a verdict, or state on the page
    why it cannot. Right now it silently reads WATCH forever.
-4. **Optional data work.** data.gov.in Agmarknet mandi prices, or a FRED overlay
-   past the 2024-12 Pink Sheet cutoff. Both are parallel caches, never splices.
+4. **Optional data work.** data.gov.in Agmarknet mandi prices, or FRED as a cross-check on
+   the Pink Sheet. Both are parallel caches, never splices.
    `docs/RESOURCES.md` has the endpoints and the reasoning.
 5. **Optional:** `mcp_server.py` (stdio, offline only), Perspective pivot grid for
    the exposure table (see `docs/RESOURCES.md` on how to verify it headless).
@@ -429,8 +430,11 @@ the true peak may lie outside the window, so it must not be read as a horizon. R
 as "24 mo (window edge)"; lag 0 renders as "contemporaneous".
 
 ### Other standing gotchas
-- World Bank Pink Sheet ends **2024-12** by decision (a two-source seam would risk the
-  lag/Granger/CCM work that is the moat). Disclosed on page 04.
+- **Commodity prices are two editions of one World Bank series.** Through 2024-12 the
+  full-precision workbook, held in the cache; after that whatever `pink_sheet.py` finds linked
+  on the World Bank page, which rounds (sugar 1968: 0.04 against 0.0414). `extend()` raises if
+  the overlap disagrees by more than 2%. Never replace the history with the current edition.
+  A failed fetch serves the old cache, so the refresh goes red once prices are STALE.
 - Commodity moves on page 06 are gated to landmark events only.
 - `git pull --rebase` before pushing: the monthly cron commits to `master` unattended.
 - `.claude/data/` holds plugin sqlite scratch DBs — gitignored.

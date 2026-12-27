@@ -72,13 +72,12 @@ The **Macro Risk Desk** opens by default:
 - a most-exposed-regions leaderboard, where every region with a deep-dive page
   links straight to it;
 - a **causation strip**, the honesty layer. Seven ONI→commodity-price links are
-  tested against a phase-randomized surrogate null, and **not one survives**. All
-  seven read *weak, confounded*. The sharpest case is Robusta, which carries the
-  highest raw cross-map ρ on the board at 0.32 and the worst p-value at 0.976,
-  meaning a null built from the ONI's own power spectrum beats it almost every
-  time. The clean ENSO signal lives on the climate and production side, the
-  monsoon and Maritime Continent drought proven in the region deep-dives, not in
-  noisy monthly prices.
+  tested against a phase-randomized surrogate null, and **not one survives**.
+  Soybeans beats that null but shows no significant Granger lag; Peru's fishmeal
+  has the Granger support but does not beat the null. The desk asks for both. The
+  clean ENSO signal lives on the climate and production side, the monsoon and
+  Maritime Continent drought proven in the region deep-dives, not in noisy monthly
+  prices.
 
 ## Pages
 
@@ -105,11 +104,9 @@ live reads, and the offline ingest and forecast pipeline (PyTorch, xarray,
 statsmodels) is not run at serve time. Free CPU Basic, so it may cold-start after
 inactivity.
 
-Commodity prices end **2024-12**: the World Bank's historical workbook is a
-periodic snapshot, not a live feed. That cutoff is deliberate, because the lag
-and causality work needs decades of history rather than the current month.
-Splicing a second price source to gain recency would put the causal verdicts at
-risk for no analytical gain. The ENSO indices are current.
+Commodity prices gain a month with each World Bank release. Months through 2024 come
+from the full-precision workbook; later ones come from the current edition of the same
+series, which rounds its history and so only extends it.
 
 Auto-deployed from GitHub via Actions on every push to `master`. The parquet
 caches are refreshed by a monthly scheduled workflow.

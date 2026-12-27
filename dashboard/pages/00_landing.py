@@ -17,7 +17,7 @@ Layout (locked v4 mockup `landing-risk-desk-v4.html`):
 Honesty note (LOCKED decision, Option A — see CLAUDE.md "ONI->commodity-PRICE
 causation is genuinely weak"): the v4 mockup's "palm/robusta CAUSAL, cocoa &
 wheat FAIL" is illustrative and factually wrong vs our own data. NONE of the six
-links is strongly causal (max CCM rho 0.32). We render the *computed* verdicts
+links passes. We render the *computed* verdicts
 from `landing_verdicts.parquet` and reframe the headline: most ENSO->price trades
 the market makes don't survive causal testing — the clean ENSO signal is on the
 climate/production side (monsoon, Maritime-Continent drought), not noisy prices.
@@ -124,6 +124,7 @@ RAW_CSS = f"""
   padding:3px 6px; border-radius:5px; margin-bottom:7px; }}
 .zbadge.mod{{ color:#2a1e06; background:{AMBER}; }}
 .zbadge.weak{{ color:#2a120b; background:{COLORS['el_nino']}; }}
+.zbadge.none{{ color:#0a0e1a; background:{COLORS['neutral']}; }}
 .zstat {{ font-size:9.5px; color:#aeb8cc; line-height:1.55; }}
 .czcap {{ font-size:9.5px; color:{COLORS['neutral']}; margin-top:10px; font-style:italic; line-height:1.5; }}
 .choroplethlayer path {{ cursor:pointer; }}
@@ -293,7 +294,8 @@ def _mini_curve(fwd: list[float], rev: list[float]) -> str:
 
 def build_causation_strip(verdicts: pd.DataFrame, ccm: pd.DataFrame) -> str:
     """Six ONI->commodity cards rendered from the *computed* Granger+CCM verdicts."""
-    badge_label = {"causal": "CAUSAL", "mod": "MODERATE", "weak": "WEAK · confounded"}
+    badge_label = {"causal": "CAUSAL", "mod": "MODERATE", "weak": "WEAK · confounded",
+                   "none": "NONE"}
     cards = []
     for _, v in verdicts.iterrows():
         curve = ccm[ccm["commodity"] == v["commodity"]].sort_values("lib_size")
@@ -340,11 +342,22 @@ def _causation_lead(verdicts: pd.DataFrame) -> str:
     detail = ""
     if len(tested):
         top = verdicts.loc[verdicts["ccm_rho"].idxmax()]
-        detail = (f"The strongest raw cross-map skill on the board, {top['commodity']} "
-                  f"at ρ {top['ccm_rho']:.2f}, sits at p={top['ccm_p']:.2f} against a "
-                  f"phase-randomized null that averages ρ {top['ccm_null']:.2f} on its "
-                  f"own. Cross-map skill runs high between <i>any</i> two smooth seasonal "
-                  f"series, so a ρ quoted without its null is not evidence. ")
+        facts = (f"The strongest cross-map skill on the board, {top['commodity']} at "
+                 f"ρ {top['ccm_rho']:.2f}, ")
+        null = (f"a phase-randomized null that averages ρ {top['ccm_null']:.2f} on its own "
+                f"(p={top['ccm_p']:.3f})")
+        if top["cls"] in ("causal", "mod"):
+            detail = f"{facts}beats {null}. "
+        elif top["ccm_p"] < 0.05:
+            # The top link can beat its null and still fail, so the text must not imply that
+            # the null is what stopped it.
+            detail = (f"{facts}does beat {null}, but Granger is "
+                      f"significant at {int(top['granger_sig'])} of 24 lags. The desk asks for "
+                      "both, because each test alone is easy to pass by chance. ")
+        else:
+            detail = (f"{facts}does not beat {null}. Cross-map skill runs high between "
+                      "<i>any</i> two smooth seasonal series, so a ρ quoted without its "
+                      "null is not evidence. ")
 
     return ("<p class='czlead'>" + head + detail +
             "The clean ENSO signal lives on the <b>climate &amp; production</b> side, the "

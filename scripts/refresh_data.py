@@ -46,7 +46,7 @@ STEPS = [
     ("ERSSTv5 grids (~150MB download)", "data/ingest/ersst_fetcher.py --no-cache"),
     ("RONI",                     "data/process/roni_calculator.py --no-cache"),
     ("ENSO phases",              "data/process/enso_phase_labeler.py"),
-    ("Commodities (Pink Sheet — snapshot still ends 2024-12)", "data/ingest/pink_sheet.py"),
+    ("Commodities (Pink Sheet)",  "data/ingest/pink_sheet.py --no-cache"),
     ("SARIMA forecast+backtest", "forecasting/baselines/arima_model.py"),
     ("LSTM forecast+backtest (slow, torch)", "forecasting/ml_models/lstm_enso.py"),
     # Paired input-width experiment, not an ensemble member. Runs after the member so a
@@ -68,7 +68,7 @@ STEPS = [
 DATE_CACHES = [
     "oni.parquet", "roni.parquet", "enso_phases.parquet",
     "sst_anomaly_grids.parquet", "forecasts_all.parquet",
-    "weekly_nino34.parquet", "positioning.parquet",
+    "weekly_nino34.parquet", "positioning.parquet", "commodities.parquet",
 ]
 
 
@@ -138,14 +138,18 @@ def main() -> int:
     # Staleness gate. The regression gate only catches a date going BACKWARDS; a
     # cache that silently stops moving passed it for two months. Measured net of
     # the ONI's centre-month label lag, so a current value is not a false alarm.
-    # ponytail: ONI only. PDO and the Pink Sheet sit behind by design.
+    # Commodities are here because pink_sheet.py serves the old cache when a fetch fails,
+    # and their address changes: silence would look like success. Two missed releases trip it.
+    # ponytail: these two only. PDO sits behind by design.
     sys.path.insert(0, str(ROOT))
     from data.ingest.source_registry import status_table
-    oni = status_table().set_index("cache").loc["oni.parquet"]
-    if oni["status"] == "STALE":
-        print(f"\n!! ONI is STALE after refresh (latest {oni['latest']:%Y-%m}, "
-              f"{oni['behind_days']:.0f} d behind net of label lag). Do NOT commit.")
-        return 1
+    table = status_table().set_index("cache")
+    for cache in ("oni.parquet", "commodities.parquet"):
+        row = table.loc[cache]
+        if row["status"] == "STALE":
+            print(f"\n!! {row['name']} is STALE after refresh (latest {row['latest']:%Y-%m}, "
+                  f"{row['behind_days']:.0f} d behind net of label lag). Do NOT commit.")
+            return 1
 
     print("\nNext: git diff data/cache  ->  commit  ->  push (HF Space redeploys itself).")
     return 0

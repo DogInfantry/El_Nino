@@ -69,16 +69,16 @@ has, plus better colour and graticule work inside Plotly.
 
 ### The constraint that governs all of these
 
-`data/cache/commodities.parquet` ends at **2024-12** by an explicit methodological decision
-recorded in `data/ingest/source_registry.py`. Every causal verdict, every exposure index
-value and every stance rests on that file. Splicing a second price source into it would
-invalidate the lag, Granger and CCM work that is the whole moat.
+Every causal verdict, every exposure index value and every stance rests on
+`data/cache/commodities.parquet`, one World Bank series. It is extended only by later editions
+of that same series, checked against the overlap by `pink_sheet.extend`. Splicing a second
+publisher into it would invalidate the lag, Granger and CCM work that is the whole moat.
 
 So any new price source is a **parallel cache with its own registry row**, never a splice.
 `positioning.VERDICT_KEY` already fails safe: a commodity with no verdict row is UNTESTED
 and the causal gate caps it at WATCH. That is the property a new source must not break.
 
-### FRED, for commodity prices after the cutoff
+### FRED, as an independent check on commodity prices
 
 - Free API key, no rate limit worth worrying about at this volume.
 - Serves the IMF Primary Commodity Price System monthly, covering the same commodities the
@@ -88,8 +88,8 @@ and the causal gate caps it at WATCH. That is the property a new source must not
 - Siblings for coffee, palm oil, wheat and sugar follow the same IMF naming pattern.
   **Confirm each identifier against FRED's own series search before wiring it** rather than
   trusting a guessed symbol. A wrong-but-valid series is worse than no series.
-- **Use:** an overlay panel showing what prices did after the Pink Sheet cutoff, on its own
-  axis and clearly labelled as a different source. Not an extension of the existing series.
+- **Use:** a cross-check on the World Bank series, on its own axis and clearly labelled as a
+  different source. The recency it was first considered for now comes from the World Bank.
 
 ### data.gov.in, for the India layer
 

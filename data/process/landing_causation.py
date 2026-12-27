@@ -59,7 +59,10 @@ def _verdict(
     sig = int((g_fwd["p_value"] < ALPHA).sum())
     fwd = ccm[ccm["direction"] == "ONI->target"].sort_values("lib_size")["rho"]
     rev = ccm[ccm["direction"] == "target->ONI"].sort_values("lib_size")["rho"]
-    rho_end = float(fwd.iloc[-1])
+    # Report the rho the p-value was computed for. The two came from different random draws
+    # once, so the landing showed Robusta at 0.34 beside a p that belonged to 0.04.
+    tested_rho = float(surr["rho_obs"]) if surr else float("nan")
+    rho_end = tested_rho if tested_rho == tested_rho else float(fwd.iloc[-1])
     converges = (len(fwd) > 1 and (fwd.iloc[-1] - fwd.iloc[0]) > 0.03 and fwd.iloc[-1] > rev.iloc[-1])
     best_lag = int(g_fwd.loc[g_fwd["p_value"].idxmin(), "lag"])
 
