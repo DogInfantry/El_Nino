@@ -94,10 +94,12 @@ def _heatmap() -> go.Figure:
     bx, by = _IOD_COLS.index(NOW["iod_cell"]), _ENSO_ROWS.index(NOW["enso_cell"])
     fig.add_shape(type="rect", x0=bx - .5, x1=bx + .5, y0=by - .5, y1=by + .5,
                   line=dict(color=COLORS["teal"], width=3))
-    style_figure(fig, height=300, margin=dict(l=70, r=10, t=40, b=30),
+    style_figure(fig, height=300, hovermode="closest", margin=dict(l=70, r=10, t=40, b=30),
                  title=dict(text=f"P(deficient monsoon) by ENSO × IOD, {_FIRST}–{_LAST}",
                             font=dict(size=14)))
-    fig.update_xaxes(side="top"); fig.update_yaxes(autorange="reversed")
+    # Labels sit on top of the grid: keep them level and clear of the title.
+    fig.update_xaxes(side="top", tickangle=0); fig.update_yaxes(autorange="reversed")
+    fig.update_layout(margin_t=max(fig.layout.margin.t + 14, 62))
     return fig
 
 

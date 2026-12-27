@@ -90,7 +90,7 @@ def _plane(z: np.ndarray, show_zones: bool, bar_title: str) -> go.Figure:
         zmin=-SST_LIMIT, zmax=SST_LIMIT, line_width=0,
         contours=dict(start=-SST_LIMIT, end=SST_LIMIT, size=0.5),
         colorbar=_colorbar(bar_title), name="",
-        hovertemplate="%{z:+.1f} °C<extra></extra>"))
+        hovertemplate="%{z:.1f} °C<extra></extra>"))
 
     zones = TELECONNECTIONS if show_zones else []
     for zone in zones:
@@ -129,7 +129,7 @@ def _globe(z: np.ndarray, show_zones: bool, bar_title: str) -> go.Figure:
         marker=dict(size=11, color=values, colorscale="RdBu", reversescale=True,
                     cmin=-SST_LIMIT, cmax=SST_LIMIT, line=dict(width=0),
                     colorbar=_colorbar(bar_title)),
-        hovertemplate="%{marker.color:+.1f} °C<extra></extra>", showlegend=False))
+        hovertemplate="%{marker.color:.1f} °C<extra></extra>", showlegend=False))
     boxes = [(t, IMPACT_COLORS[t["impact"]], t["name"])
              for t in (TELECONNECTIONS if show_zones else [])]
     for box, color, name in [*boxes, (NINO34_BOX, COLORS["teal"], "Niño-3.4 box")]:
@@ -148,8 +148,13 @@ def _globe(z: np.ndarray, show_zones: bool, bar_title: str) -> go.Figure:
 
 
 def build_sst_map(z: np.ndarray, *, globe: bool = False, show_zones: bool = True,
-                  title: str = "", bar_title: str = "SST anom (°C)") -> go.Figure:
-    """Draw one field from :func:`sst_field`, or the difference of two."""
+                  title: str = "", bar_title: str = "SST anom (°C)",
+                  phone: bool = False) -> go.Figure:
+    """Draw one field from :func:`sst_field`, or the difference of two.
+
+    On a phone the plane crops to the tropical Pacific, since 360° across 340 px would
+    leave the Niño-3.4 box a sliver, and the colour bar moves underneath.
+    """
     fig = (_globe if globe else _plane)(z, show_zones, bar_title)
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)", height=520,
@@ -157,4 +162,16 @@ def build_sst_map(z: np.ndarray, *, globe: bool = False, show_zones: bool = True
         title=dict(text=title, x=0.01, y=0.98, yanchor="top", font=dict(size=17)),
         # Constant, so a zoom survives the next month instead of snapping back.
         uirevision="globe" if globe else "plane")
+    if phone:
+        fig.update_layout(height=400 if globe else 330, dragmode=False,
+                          margin=dict(l=4, r=4, t=64, b=62),
+                          title=dict(text=title.replace("  ·  ", "<br>", 1), font_size=13, y=0.95))
+        scale = fig.data[0].marker if globe else fig.data[0]
+        scale.colorbar.update(orientation="h", y=-0.06, yanchor="top", x=0.5,
+                              len=0.95, title=None)
+        if globe:
+            fig.data[0].marker.size = 7
+        else:
+            fig.update_xaxes(range=[130, 290])
+            fig.update_yaxes(range=[-50, 50], showticklabels=False)
     return fig

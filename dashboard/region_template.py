@@ -39,7 +39,9 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _ROOT / "data" / "process", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, load_commodities, load_phases, style_figure  # noqa: E402
+from theme import (  # noqa: E402
+    COLORS, is_phone, load_commodities, load_phases, style_figure, url_keeper, url_pick,
+)
 
 try:
     from granger_ccm import analyze
@@ -92,6 +94,12 @@ table.hist td {{ padding:8px 9px; border-bottom:1px solid rgba(138,148,166,0.08)
 .chip.bad {{ color:#2a120b; background:{COLORS['el_nino']}; }} .chip.ok {{ color:#04211d; background:{COLORS['la_nina']}; }} .chip.mid {{ color:#2a1e06; background:{AMBER}; }}
 .rg-foot {{ padding:11px 16px; border-top:1px solid {_LINE}; background:{COLORS['surface']}; font-size:10px; color:{COLORS['muted']}; line-height:1.5; border-radius:0 0 12px 12px; }}
 .rg-foot b {{ color:{COLORS['muted']}; }}
+.dv-pair {{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px; }}
+@media (max-width:768px) {{
+  .dv-pair {{ grid-template-columns:1fr; }}
+  .rg-bar {{ flex-wrap:wrap; }} .rg-bar .live {{ margin-left:0; }}
+  table.hist {{ display:block; overflow-x:auto; }}
+}}
 """
 
 
@@ -414,7 +422,7 @@ def _desk_view(cfg: RegionConfig, s: dict | None = None) -> pn.pane.HTML:
         f"<span class='dv-inst'>{d['instruments']}</span>"
         f"<span class='dv-lab'>{d['sub']}</span></div>"
         f"<div class='dv-now'>{d['engine_read']}</div>{computed}"
-        "<div style='display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px'>"
+        "<div class='dv-pair'>"
         f"<div class='dv-cell cat'><span class='ck'>Catalyst</span> &nbsp;{d['catalyst']}</div>"
         f"<div class='dv-cell risk'><span class='ck'>Key risk</span> &nbsp;{d['risk']}</div></div></div>")
 
@@ -439,7 +447,7 @@ def _region_map(cfg: RegionConfig) -> go.Figure:
             marker=dict(size=[7 if h[3] is None else min(abs(h[3]) * 0.35, 16) for h in cfg.hotspots],
                         color=cols,
                         opacity=0.75, line=dict(color="#0a0e1a", width=1))))
-    style_figure(fig, height=380, margin=dict(l=4, r=4, t=30, b=4), showlegend=False,
+    style_figure(fig, height=300 if is_phone() else 380, margin=dict(l=4, r=4, t=30, b=4), showlegend=False,
                  title=dict(text=cfg.map_title, font=dict(size=12, color=COLORS["muted"])))
     fig.update_geos(scope=cfg.geo_scope, showlakes=False, lataxis_range=list(cfg.geo_lat),
                     lonaxis_range=list(cfg.geo_lon), showland=True, landcolor="#10182a",
@@ -529,6 +537,9 @@ def _history_tab(cfg: RegionConfig) -> pn.viewable.Viewable:
     return pn.Column(pn.Column(table, css_classes=["card"]), sizing_mode="stretch_width")
 
 
+_TABS = ("climate", "agriculture", "economics", "history")  # as written in ?tab=
+
+
 def build_region(cfg: RegionConfig, climate_view: pn.viewable.Viewable,
                  agri_view: pn.viewable.Viewable | None = None) -> pn.viewable.Viewable:
     """Assemble a full region deep-dive. `climate_view` is the region-specific exhibit.
@@ -552,9 +563,11 @@ def build_region(cfg: RegionConfig, climate_view: pn.viewable.Viewable,
         ("Economics", _econ_tab(cfg)),
         ("History", _history_tab(cfg)),
         dynamic=True,
+        active=url_pick("tab", {n: i for i, n in enumerate(_TABS)}, 0),
     )
+    keeper = url_keeper(tab=(tabs, "active", lambda i: _TABS[i]))
     return pn.Column(
         _bar(cfg), _thesis(cfg), _desk_view(cfg, stance), pn.Spacer(height=10), hero,
-        pn.Spacer(height=10), tabs, pn.pane.HTML(f"<div class='rg-foot'>{cfg.footer}</div>"),
+        pn.Spacer(height=10), tabs, pn.pane.HTML(f"<div class='rg-foot'>{cfg.footer}</div>"), keeper,
         styles={"background": COLORS["bg"], "padding": "22px", "min-height": "100vh",
                 "max-width": "1180px", "margin": "0 auto"}, sizing_mode="stretch_width")

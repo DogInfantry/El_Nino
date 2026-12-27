@@ -14,6 +14,7 @@ Methodology and the correlation≠causation caveat are surfaced in-page.
 from __future__ import annotations
 
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import altair as alt
@@ -31,7 +32,7 @@ for p in (
 ):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, load_commodities, load_phases, setup_page  # noqa: E402
+from theme import COLORS, is_phone, load_commodities, load_phases, setup_page, url_keeper, url_pick  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 from lag_correlator import correlation_matrix, peak_lags  # noqa: E402
 
@@ -63,17 +64,27 @@ def _alt_dark(chart: alt.Chart) -> alt.Chart:
         chart.configure(background="transparent")
         .configure_axis(
             labelColor=COLORS["text"],
+            labelLimit=92 if is_phone() else 180,
             titleColor=COLORS["muted"],
             gridColor="rgba(138,148,166,0.12)",
             domainColor=COLORS["muted"],
             tickColor=COLORS["muted"],
         )
         .configure_legend(
-            labelColor=COLORS["text"], titleColor=COLORS["muted"], orient="right"
+            labelColor=COLORS["text"], titleColor=COLORS["muted"],
+            orient="bottom" if is_phone() else "right",
         )
         .configure_view(strokeWidth=0)
-        .configure_title(color=COLORS["text"])
+        .configure_title(color=COLORS["text"], fontSize=11 if is_phone() else 13,
+                         anchor="start" if is_phone() else "middle", frame="group")
     )
+
+
+@lru_cache(maxsize=16)
+def _matrix(commodities: tuple[str, ...], do_detrend: bool) -> pd.DataFrame:
+    """Every lag at once, about 0.25 s, so moving the highlight costs nothing."""
+    return correlation_matrix(ONI, WIDE[list(commodities)], max_lag=MAX_LAG,
+                              do_detrend=do_detrend)
 
 
 def build_charts(commodities: list[str], do_detrend: bool, highlight_lag: int):
@@ -81,14 +92,14 @@ def build_charts(commodities: list[str], do_detrend: bool, highlight_lag: int):
     if not commodities:
         return pn.pane.Markdown("**Select at least one commodity.**")
 
-    matrix = correlation_matrix(
-        ONI, WIDE[commodities], max_lag=MAX_LAG, do_detrend=do_detrend
-    )
+    matrix = _matrix(tuple(commodities), do_detrend)
     order = list(peak_lags(matrix)["target"])
 
     base = alt.Chart(matrix)
     heat = base.mark_rect().encode(
-        x=alt.X("lag:O", title="Lag (months), ONI leads →"),
+        x=alt.X("lag:O", title="Lag (months), ONI leads →",
+                axis=alt.Axis(labelAngle=0, values=list(range(0, MAX_LAG + 1,
+                                                              6 if is_phone() else 1)))),
         y=alt.Y("target:N", title=None, sort=order),
         color=alt.Color(
             "r:Q",
@@ -108,8 +119,9 @@ def build_charts(commodities: list[str], do_detrend: bool, highlight_lag: int):
         .encode(x="lag:O", y=alt.Y("target:N", sort=order))
     )
     heatmap = (heat + highlight).properties(
-        height=max(220, 34 * len(commodities)),
-        title=f"Detrended ONI × commodity correlation (lag 0–{MAX_LAG} mo)"
+        width="container", height=max(220, 34 * len(commodities)),
+        title=("Correlation by lag" if is_phone() else
+               f"Detrended ONI × commodity correlation (lag 0–{MAX_LAG} mo)")
         + ("" if do_detrend else "  [detrend OFF]"),
     )
 
@@ -129,8 +141,9 @@ def build_charts(commodities: list[str], do_detrend: bool, highlight_lag: int):
             ),
             tooltip=[alt.Tooltip("target:N"), alt.Tooltip("r:Q", format="+.3f")],
         )
-        .properties(height=max(160, 30 * len(commodities)),
-                    title=f"Ranked correlation at {highlight_lag}-month lag")
+        .properties(width="container", height=max(160, 30 * len(commodities)),
+                    title=(f"Ranked at {highlight_lag}-month lag" if is_phone() else
+                           f"Ranked correlation at {highlight_lag}-month lag"))
     )
 
     return pn.Column(
@@ -157,16 +170,18 @@ def build_app() -> pn.viewable.Viewable:
     detrend = pn.widgets.Switch(name="Detrend", value=True)
     detrend_row = pn.Row(detrend, width=140)
     lag = pn.widgets.IntSlider(
-        name="Highlight lag (months)", start=0, end=MAX_LAG, value=12,
+        name="Highlight lag (months)", start=0, end=MAX_LAG,
+        value=url_pick("lag", {str(n): n for n in range(MAX_LAG + 1)}, 12),
         sizing_mode="stretch_width",
     )
+    keeper = url_keeper(lag=(lag, "value_throttled", str))
 
     controls = pn.Column(
         commodities, pn.Row(lag, detrend_row), css_classes=["enso-card"],
     )
 
     charts = pn.bind(
-        build_charts, commodities=commodities, do_detrend=detrend, highlight_lag=lag
+        build_charts, commodities=commodities, do_detrend=detrend, highlight_lag=lag.param.value_throttled
     )
     charts_card = pn.Column(charts, css_classes=["enso-card"])
 
@@ -186,7 +201,7 @@ def build_app() -> pn.viewable.Viewable:
 
     return pn.Column(
         header, pn.Spacer(height=8), controls, pn.Spacer(height=8),
-        charts_card, pn.Spacer(height=8), note,
+        charts_card, pn.Spacer(height=8), note, keeper,
         styles={"background": COLORS["bg"], "padding": "22px",
                 "min-height": "100vh", "max-width": "1500px", "margin": "0 auto"},
     )

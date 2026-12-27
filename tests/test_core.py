@@ -770,6 +770,11 @@ def test_map_compares_the_same_month_of_each_event() -> None:
     nina, caption = page.build_map("1998-12", page.WINDOWS["1997–98"])
     assert len(nino.layout.shapes) == 10 and len(nina.layout.shapes) == 1
     assert "hidden" in caption
+    # Globe on a phone crashed once: its colour bar hangs off the marker, not the trace.
+    field = page.sst_field(page.GRID, "1997-12")
+    for globe in (False, True):
+        for phone in (False, True):
+            assert page.build_sst_map(field, globe=globe, phone=phone).data
 
 
 def test_la_ninas_are_not_billed_for_el_nino_losses() -> None:
@@ -796,6 +801,48 @@ def test_causation_page_leads_with_the_tested_verdict() -> None:
         assert row["verdict"] in html and "Evidence supports" not in html
         assert f"p = {row['ccm_p']:.3f}" in html
     assert "UNTESTED" in page._verdict(fwd, ccm, "Coffee, Arabica", 0.05)
+
+
+def test_shared_links_only_accept_known_values() -> None:
+    """URL text is untrusted input: anything not on the list falls back to the default."""
+    import panel as pn
+
+    sys.path.insert(0, str(_ROOT / "dashboard"))
+    import theme
+
+    class _State:
+        session_args = {"commodity": [b"Cocoa"], "lag": [b"99"], "tab": [b"\xff<script>"]}
+
+    real, pn.state = pn.state, _State()
+    try:
+        assert theme.url_pick("commodity", {"Cocoa": "Cocoa"}, "Wheat") == "Cocoa"
+        assert theme.url_pick("lag", {str(n): n for n in range(6, 25)}, 24) == 24
+        assert theme.url_pick("tab", {"climate": 0}, 0) == 0
+        assert theme.url_pick("absent", {"a": 1}, "default") == "default"
+    finally:
+        pn.state = real
+
+
+def test_every_country_on_the_landing_map_leads_somewhere() -> None:
+    from positioning import VERDICT_KEY
+
+    page = _page("00_landing")
+    exposure = pd.read_parquet(_ROOT / "data" / "cache" / "exposure_index.parquet")
+    pages = {p.stem for p in (_ROOT / "dashboard" / "pages").glob("*.py")}
+    for _, row in exposure.iterrows():
+        url = page.drill_url(row["iso3"], row["commodity"])
+        if url.startswith("/05_causation?"):
+            assert row["commodity"] in VERDICT_KEY, "sent to a verdict that does not exist"
+        else:
+            assert url.lstrip("/") in pages, url
+
+
+def test_hover_formats_do_not_start_with_a_plus() -> None:
+    """Plotly 3.6 ignores "%{y:+.2f}" and prints every decimal."""
+    for path in (_ROOT / "dashboard").rglob("*.py"):
+        hits = [ln for ln in path.read_text(encoding="utf-8").splitlines()
+                if re.search(r"%\{+[\w.\[\]]+:\+", ln) and "never" not in ln]
+        assert not hits, f"{path.name}: {hits}"
 
 
 def _run() -> None:

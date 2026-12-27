@@ -27,13 +27,13 @@ _DASH_DIR = _PAGE_DIR.parent
 for p in (_DASH_DIR, _DASH_DIR / "components"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, load_phases, setup_page  # noqa: E402
+from theme import COLORS, CACHE_DIR, is_phone, load_phases, setup_page, url_keeper, url_pick  # noqa: E402
 from globe_layer import NINO34_BOX, build_sst_map, plane_lon, sst_field  # noqa: E402
 
 RAW_CSS = f"""
 .swatch {{ display:inline-block; width:12px; height:12px; border-radius:3px;
   margin:0 5px -1px 0; }}
-.swatch:not(:first-child) {{ margin-left:14px; }}
+.key {{ display:inline-block; margin-right:14px; }}
 .ctl {{ font:700 10px/1 ui-monospace,monospace; letter-spacing:1px; text-transform:uppercase;
   color:{COLORS['muted']}; margin:0 0 2px 10px; }}
 """
@@ -217,7 +217,7 @@ def build_map(month: str, window: list[str], ref_year: int = 0, globe: bool = Fa
         if show_zones and not warm:
             caption += " Impact zones are hidden: they describe El Niño, and this month was not one."
 
-    fig = build_sst_map(z, globe=globe, show_zones=zones, title=_title(month, ref),
+    fig = build_sst_map(z, globe=globe, show_zones=zones, phone=is_phone(), title=_title(month, ref),
                         bar_title="Difference (°C)" if ref else "SST anom (°C)")
     if show_disasters:
         add_disaster_bubbles(fig, month, globe)
@@ -230,7 +230,7 @@ def _legend(zones: bool) -> str:
         entries += [(COLORS["el_nino"], "typical El Niño drought zone"),
                     (COLORS["la_nina"], "typical El Niño wet zone")]
     return "<div style='font-size:12px;margin-top:8px'>" + "".join(
-        f"<span class='swatch' style='background:{color}'></span>{label}"
+        f"<span class='key'><span class='swatch' style='background:{color}'></span>{label}</span>"
         for color, label in entries) + "</div>"
 
 
@@ -242,32 +242,45 @@ def _month_options(window: list[str]) -> dict[str, str]:
     return {_month_label(m): m for m in window}
 
 
+def _opening_month(event: str) -> str:
+    """The newest month of the current event, the ONI peak of a past one."""
+    window = WINDOWS[event]
+    if event == next(iter(WINDOWS)):
+        return window[-1]
+    return f"{PHASES.loc[f'{window[0]}-01':f'{window[-1]}-01', 'value'].idxmax():%Y-%m}"
+
+
 def build_app() -> pn.viewable.Viewable:
     header = pn.pane.HTML(
         "<div><p class='enso-title'>🌎 Global Map</p>"
         "<p class='enso-subtitle'>ERSSTv5 sea-surface-temperature anomaly, month by month · "
         "Niño-3.4 box · El Niño teleconnection zones</p></div>")
 
-    first = next(iter(WINDOWS))
+    newest = next(iter(WINDOWS))
+    # What the address bar asks for, if it names something that exists.
+    first = url_pick("event", {k.replace("–", "-"): k for k in WINDOWS}, newest)
+    start = url_pick("month", {m: m for m in WINDOWS[first]}, _opening_month(first))
     fit = dict(sizing_mode="fixed")  # the page default stretches every control full width
     event = pn.widgets.RadioButtonGroup(name="Event", options=list(WINDOWS), value=first, **fit)
-    view = pn.widgets.RadioButtonGroup(name="View", options=REFERENCES, value=0, **fit)
+    view = pn.widgets.RadioButtonGroup(name="View", options=REFERENCES,
+        value=url_pick("minus", {str(y): y for y in REFERENCES.values()}, 0), **fit)
     projection = pn.widgets.RadioButtonGroup(
-        name="Projection", options={"Flat map": False, "Globe": True}, value=False, **fit)
+        name="Projection", options={"Flat map": False, "Globe": True},
+        value=url_pick("view", {"flat": False, "globe": True}, False), **fit)
     zones = pn.widgets.Switch(value=True, **fit)
     # Two-year windows keep this under 100 stops: Panel draws the handle in the wrong
     # place beyond that.
     player = pn.widgets.DiscretePlayer(
-        options=_month_options(WINDOWS[first]), value=WINDOWS[first][-1],
+        options=_month_options(WINDOWS[first]), value=start,
         # The built-in value label keeps the old text when the options change under it.
-        name=_month_label(WINDOWS[first][-1]), show_value=False,
+        name=_month_label(start), show_value=False,
         interval=450, loop_policy="once", show_loop_controls=False,
         sizing_mode="stretch_width", stylesheets=[PLAYER_CSS])
 
     have_disasters = DISASTERS is not None and not DISASTERS.empty
     disasters = pn.widgets.Switch(value=False, **fit)
 
-    fig, text = build_map(player.value, WINDOWS[first])
+    fig, text = build_map(start, WINDOWS[first], view.value, projection.value)
     map_pane = pn.pane.Plotly(fig, config={"displayModeBar": "hover"},
                               sizing_mode="stretch_width")
     caption = pn.pane.HTML(text, styles={"font-size": "13px", "line-height": "1.5"})
@@ -284,17 +297,13 @@ def build_app() -> pn.viewable.Viewable:
             zones.value, disasters.value)
 
     def _change_event(_event) -> None:
-        # Open each past event on its peak month; the current one on the newest.
         window = WINDOWS[event.value]
-        peak = window[-1]
-        if event.value != first:
-            peak = f"{PHASES.loc[f'{window[0]}-01':f'{window[-1]}-01', 'value'].idxmax():%Y-%m}"
         # Two updates, in this order: the browser widget only re-reads the slider's length
         # when the value changes after it.
         switching.append(True)
         player.options = _month_options(window)
         player.value = window[0]
-        player.value = peak
+        player.value = _opening_month(event.value)
         switching.clear()
         _draw()
 
@@ -309,6 +318,11 @@ def build_app() -> pn.viewable.Viewable:
     player.param.watch(_restart, "direction")
     for widget in (view, projection, zones, disasters):
         widget.param.watch(_draw, "value")
+
+    keeper = url_keeper(
+        event=(event, "value", lambda k: k.replace("–", "-")), month=(player, "value", str),
+        minus=(view, "value", str),
+        view=(projection, "value", lambda globe: "globe" if globe else "flat"))
 
     def _field(label: str, widget) -> pn.Column:
         return pn.Column(pn.pane.HTML(f"<div class='ctl'>{label}</div>", margin=0), widget,
@@ -358,7 +372,7 @@ def build_app() -> pn.viewable.Viewable:
 
     return pn.Column(
         header, pn.Spacer(height=8), controls,
-        pn.Spacer(height=8), map_card, pn.Spacer(height=8), note,
+        pn.Spacer(height=8), map_card, pn.Spacer(height=8), note, keeper,
         styles={"background": COLORS["bg"], "padding": "22px",
                 "min-height": "100vh", "max-width": "1500px", "margin": "0 auto"})
 

@@ -14,7 +14,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from theme import COLORS, style_figure  # noqa: E402
+from theme import COLORS, is_phone, style_figure  # noqa: E402
 
 # Landmark events to annotate (year label -> approx peak date).
 LANDMARKS: dict[str, str] = {
@@ -80,7 +80,7 @@ def build_oni_timeseries(
             mode="lines",
             name=index_label,
             line=dict(color=COLORS["teal"], width=1.6),
-            hovertemplate="%{x|%b %Y}<br>" + index_label + ": %{y:+.2f} °C<extra></extra>",
+            hovertemplate="%{y:.2f} °C",
         )
     )
 
@@ -93,13 +93,18 @@ def build_oni_timeseries(
                 mode="lines",
                 name=secondary_label,
                 line=dict(color=COLORS["el_nino"], width=1.4, dash="dot"),
-                hovertemplate="%{x|%b %Y}<br>" + secondary_label
-                + ": %{y:+.2f} °C<extra></extra>",
+                hovertemplate="%{y:.2f} °C",
             )
         )
 
-    # Landmark annotations.
-    for label, date in LANDMARKS.items():
+    # Landmark annotations, plus any later strong El Niño, which nobody has to type in.
+    marks = dict(LANDMARKS)
+    for _, ev in events.iterrows():
+        if (ev["phase"] == "El Nino" and ev["peak_value"] >= 1.5
+                and pd.Timestamp(ev["start"]) > pd.Timestamp(max(LANDMARKS.values()))):
+            span = phases[phases["date"].between(ev["start"], ev["end"])]
+            marks[f"{pd.Timestamp(ev['start']):%Y}"] = span.loc[span["value"].idxmax(), "date"]
+    for label, date in marks.items():
         ts = pd.Timestamp(date)
         if ts < phases["date"].min() or ts > phases["date"].max():
             continue
@@ -117,6 +122,8 @@ def build_oni_timeseries(
             bgcolor="rgba(20,25,41,0.85)",
             bordercolor=COLORS["muted"],
             borderpad=2,
+            # Keep a label at the newest edge from being cut off by the plot's side.
+            xanchor="right" if (phases["date"].max() - ts).days < 730 else "center",
         )
 
     style_figure(
@@ -134,10 +141,23 @@ def build_oni_timeseries(
         ),
         xaxis=dict(
             rangeslider=dict(visible=True, thickness=0.06),
+            hoverformat="%b %Y",
+            rangeselector=dict(
+                x=1, xanchor="right", y=1.02, yanchor="bottom",
+                bgcolor="#141c30", activecolor="#2c6f66", bordercolor=COLORS["muted"],
+                borderwidth=1, font=dict(color=COLORS["text"], size=11),
+                buttons=[dict(count=5, step="year", stepmode="backward", label="5y"),
+                         dict(count=20, step="year", stepmode="backward", label="20y"),
+                         dict(step="all", label="All")]),
             gridcolor="rgba(138,148,166,0.08)",
         ),
         showlegend=secondary is not None and not secondary.empty,
         legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0,
                     bgcolor="rgba(0,0,0,0)"),
     )
+    if is_phone():
+        # 922 months across 300 px is a smear; "All" is one tap away.
+        end = phases["date"].max()
+        fig.update_layout(margin_t=fig.layout.margin.t + 26)  # room for the range buttons
+        fig.update_xaxes(range=[(end - pd.DateOffset(years=20)).isoformat(), end.isoformat()])
     return fig

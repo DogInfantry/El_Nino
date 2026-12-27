@@ -64,6 +64,8 @@ table.st td.nm {{ color:{COLORS['text']}; font-weight:600; white-space:nowrap; }
 table.st td.num {{ font:600 11.5px ui-monospace,monospace; text-align:right;
   white-space:nowrap; }}
 table.st .note {{ font-size:11px; line-height:1.5; }}
+@media (max-width:768px) {{ table.st {{ display:block; overflow-x:auto; }}
+  table.st .note {{ min-width:260px; }} }}
 .st-chip {{ font:800 9.5px ui-monospace,monospace; padding:3px 7px; border-radius:4px;
   letter-spacing:.5px; }}
 """

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -42,7 +43,7 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _DASH_DIR / "components", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, FONT_FAMILY, load_oni, nav_html, setup_page  # noqa: E402
+from theme import COLORS, CACHE_DIR, FONT_FAMILY, load_oni, nav_html, page_opener, is_phone, setup_page  # noqa: E402
 from oni_gauge import build_gauge  # noqa: E402
 
 try:
@@ -71,6 +72,15 @@ DEEP_DIVES: dict[str, tuple[str, str]] = {
     "AUS": ("12_australia", "Australia deep-dive"),
     "PER": ("13_peru", "Peru deep-dive"),
 }
+
+
+
+def drill_url(iso3: str, commodity: str) -> str:
+    """Where a country leads: its own page, else its commodity's tested verdict."""
+    if iso3 in DEEP_DIVES:
+        return f"/{DEEP_DIVES[iso3][0]}"
+    return f"/05_causation?commodity={quote(commodity)}"
+
 
 RAW_CSS = f"""
 .rd {{ background:#070b14; border:1px solid {_LINE}; border-radius:14px; overflow:hidden; }}
@@ -116,6 +126,15 @@ RAW_CSS = f"""
 .zbadge.weak{{ color:#2a120b; background:{COLORS['el_nino']}; }}
 .zstat {{ font-size:9.5px; color:#aeb8cc; line-height:1.55; }}
 .czcap {{ font-size:9.5px; color:{COLORS['neutral']}; margin-top:10px; font-style:italic; line-height:1.5; }}
+.choroplethlayer path {{ cursor:pointer; }}
+@media (max-width:768px) {{
+  .cmd .live {{ margin-left:0; line-height:1.5; }}
+  .cmd .desk-nav {{ width:100%; }}
+  .tick {{ max-width:calc(100vw - 48px); }}
+  .railwrap, .boardwrap {{ border:0; }}
+  .lrow {{ padding:9px 0; }} .lrow .ln {{ font-size:13px; }}
+  h2, p {{ overflow-wrap:anywhere; }}
+}}
 .disc {{ background:rgba(0,212,180,0.06); border-left:3px solid {COLORS['teal']}; border-radius:8px;
   padding:11px 15px; font-size:11.5px; color:{COLORS['text']}; line-height:1.55; margin-top:14px; }}
 """
@@ -131,7 +150,9 @@ _PLOTLY_CFG = {"displayModeBar": False, "responsive": True}
 def build_compact_gauge(value: float) -> go.Figure:
     """Niño-3.4 gauge, sized down for the 212px rail."""
     fig = build_gauge(value, title="Niño-3.4 · latest ONI")
-    fig.update_layout(height=170, margin=dict(l=14, r=14, t=34, b=4),
+    # A wide, short box pushes the figure out of the dial, so a phone gets a narrower one.
+    side = 70 if is_phone() else 14
+    fig.update_layout(height=170, margin=dict(l=side, r=side, t=34, b=4),
                       paper_bgcolor="rgba(0,0,0,0)")
     fig.update_traces(number={"font": {"size": 22, "color": COLORS["text"]}, "suffix": " °C"},
                       title={"font": {"size": 11, "color": COLORS["neutral"]}})
@@ -210,7 +231,8 @@ def build_exposure_map(exp: pd.DataFrame) -> go.Figure:
     fig.update_geos(bgcolor="#0a1224", showframe=False, showcoastlines=False,
                    showland=True, landcolor="#101a30", showocean=True, oceancolor="#0a1224", showlakes=False,
                    projection_type="natural earth", lataxis_range=[-58, 78])
-    fig.update_layout(height=470, margin=dict(l=0, r=0, t=0, b=0),
+    fig.update_layout(height=230 if is_phone() else 470, margin=dict(l=0, r=0, t=0, b=0),
+                      dragmode=False if is_phone() else "pan",
                       paper_bgcolor="rgba(0,0,0,0)", geo=dict(bgcolor="rgba(0,0,0,0)"),
                       font=dict(family=FONT_FAMILY, color=COLORS["text"]),
                       hoverlabel=dict(bgcolor=COLORS["surface"],
@@ -229,13 +251,13 @@ def build_leaderboard(exp: pd.DataFrame) -> str:
         col = sign_color.get(r["sign"], COLORS["neutral"])
         label = f"{r['name']} · {r['commodity'].split(',')[0]}"
         dd = DEEP_DIVES.get(r["iso3"])
+        url = drill_url(r["iso3"], r["commodity"])
         if dd:
-            href = f"href='/{dd[0]}' title='Open {dd[1]}'"
+            href = f"href='{url}' title='Open {dd[1]}'"
             tag = "<span class='link'>OPEN ↗</span>"
         else:
-            href = ("href='/04_sector_impact' "
-                    "title='Explore this commodity in Sector Impact'")
-            tag = "<span class='link' style='color:#7e8aa3'>impact ↗</span>"
+            href = f"href='{url}' title='See the causal test for this commodity'"
+            tag = "<span class='link' style='color:#7e8aa3'>verdict ↗</span>"
         rows.append(
             f"<a class='lrow' style='cursor:pointer;' {href}>"
             f"<span class='rk'>{i + 1}</span>"
@@ -421,14 +443,26 @@ def build_app() -> pn.viewable.Viewable:
         css_classes=["railwrap"], margin=0)
 
     # --- center map ---
+    exposure_map = pn.pane.Plotly(build_exposure_map(exp), config=_PLOTLY_CFG, margin=0)
+    opener = page_opener()
+    commodity_of = dict(zip(exp["iso3"], exp["commodity"]))
+
+    def _open_country(event) -> None:
+        points = (event.new or {}).get("points") or [{}]
+        iso3 = points[0].get("location")
+        if iso3 in commodity_of:
+            opener.value = drill_url(iso3, commodity_of[iso3])
+
+    exposure_map.param.watch(_open_country, "click_data")
+
     map_col = pn.Column(
         pn.pane.HTML("<div class='h' style='padding:8px 8px 0'>ENSO "
                      f"<span style='color:{COLORS['teal']}'>EXPOSURE INDEX</span> · by country "
                      "<span style='color:#7e8aa3;font-weight:400;text-transform:none;"
                      "letter-spacing:0'>· coral = dry-impact · blue = wet-impact · "
-                     "hover for detail; use the leaderboard → or nav bar to drill in</span></div>",
+                     "click a country to open it</span></div>",
                      margin=0),
-        pn.pane.Plotly(build_exposure_map(exp), config=_PLOTLY_CFG, margin=0),
+        exposure_map, opener,
         css_classes=["mapwrap"], margin=0)
 
     # --- right leaderboard ---

@@ -150,8 +150,8 @@ caches only.
 | `docs/METHODOLOGY.md` | **NEW.** Published weights, thresholds, limits, ISRO decision. Rendered by page 09, enforced by a test |
 | `docs/ABOUT.md` | **NEW.** Canonical project description. README + HF card embed it between `about:start`/`about:end`; `web/app/layout.tsx` carries the one-liner. Gated by a test |
 | `docs/RESOURCES.md` | **NEW.** Evaluated tools and data APIs with verdicts, secret-handling rules, known duplications, house style |
-| `tests/test_core.py` | **35 tests**, no network |
-| `scripts/check_pages.py` | Opens all 14 pages in Chrome; fails on a missing menu, text under 3:1 contrast, zero-width charts or JS errors. **Run it before every push** |
+| `tests/test_core.py` | **38 tests**, no network |
+| `scripts/check_pages.py` | Opens all 14 pages in Chrome; at desktop and phone size; fails on a missing menu, text under 3:1 contrast, zero-width charts, sideways scrolling or JS errors. **Run it before every push** |
 | `app.py` | Entry point; `_ROUTE` maps 14 pages and inserts the menu; `start_live_feed()` polls NOAA in a thread so no page build waits on it; mounts `dashboard/api.py` via `extra_patterns` |
 | `scripts/refresh_data.py` | Chains ingest→process in order; `DATE_CACHES` regression gate |
 | `Dockerfile` · `requirements-space.txt` | HF Space (serve-only deps) |
@@ -163,7 +163,7 @@ caches only.
 ## Current State
 
 ### Done and verified ✅
-- **All 14 pages build**; 35 tests pass; deploy live and healthy.
+- **All 14 pages build**; 38 tests pass; deploy live and healthy.
 - **Phase 2b — LSTM exogenous channels:** shipped (`a00c56c`). The extra channels
   move where skill sits rather than rescuing the model, and page 03 says so.
 - **Phase 4 — JSON API:** shipped (`c42412d`). Eight endpoints under `/api`,
@@ -236,16 +236,13 @@ caches only.
 
 ## Active Task
 
-**NOTHING IN FLIGHT.** Phases 1 and 2 of the plan approved 2026-12-27 (readability, menu,
-NOAA polling, wrong claims, new map) are merged and live; all 14 live pages passed
-`scripts/check_pages.py --base https://doginfantry-enso-macro-risk-desk.hf.space`.
+Phases 1 and 2 of the plan approved 2026-12-27 (readability, menu, NOAA polling, wrong
+claims, new map) are live.
 
-**Phase 3 (approved in outline, not started):** landing map click-through, URL state
-(`location.sync`, validate incoming values), unified hover and range buttons, full-width
-Sector Impact charts, phone layout. The viewport tag and the mobile CSS must ship together:
-the tag alone gives the landing map and Monitor series zero width at 390 px.
+**Phase 3 is on branch `feat/phone-links-hover`, committed locally, NOT pushed:** phone
+layout, clickable landing map, shareable URLs, unified hover, 5y/20y/All buttons.
 
-**Phase 4 (same):** `BOKEH_RESOURCES=cdn` in the Dockerfile (7.7 MB → 2.4 MB first visit),
+**Phase 4 (approved in outline, not started):** `BOKEH_RESOURCES=cdn` in the Dockerfile (7.7 MB → 2.4 MB first visit),
 social preview tags, Space card tags, fresh screenshots.
 
 **Owner decisions outstanding:**
@@ -260,7 +257,7 @@ social preview tags, Space card tags, fresh screenshots.
 
 ## Next Steps (ordered)
 
-1. **Phases 3 and 4** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
+1. **Phase 4** above. The shared stylesheet now exists (`theme.BASE_CSS`); the
    remaining page-only blocks can fold in as they are touched.
 2. **`web/` front door.** It shows 4 of 14 pages, predates the "no link survives"
    result, and ships no Open Graph tags. First thing a recruiter sees.
@@ -299,6 +296,23 @@ Panel injects `raw_css` into each component's shadow root. `:host { background }
 page-coloured box inside every card, and text colour set on `body` never arrives: without
 `theme="dark"` Panel writes near-black labels, which shipped for months behind HTTP 200s.
 Use `setup_page()`, and never call `pn.extension` from a page.
+
+### Phones: the CSS and the figure are separate problems
+`BASE_CSS` stacks every `pn.Row` under 768 px and needs the viewport tag in `app.PAGE_HEAD`.
+Inside a Plotly figure CSS cannot reach, so `theme.is_phone()` (user agent) wraps titles,
+moves legends and turns off drag-zoom, which would otherwise swallow scrolling. Panel also
+writes the summed width of fixed columns on every ancestor as `min-width`; the CSS undoes it.
+
+### Shareable URLs go through `url_pick` / `url_keeper`, not `location.sync`
+Panel's sync uses `pushState` (every slider step is one more Back press) and turns a bad
+value into the first option without a word.
+
+### Plotly 3.6 ignores a hover format that starts with a plus
+`%{y:+.2f}` prints every decimal. Use `%{y:.2f}`; a test enforces it.
+
+### `css_classes` land on the shadow host
+Style a pane's own content with `:host(.name) h2`, not `.name h2`. The Methodology page's
+whole stylesheet matched nothing until 2026-12-27.
 
 ### The Space cannot be recreated for free
 New Docker Spaces need a paid plan and this account is on the free one. Do not delete,

@@ -72,7 +72,7 @@ def build_fan_chart(history: pd.DataFrame, forecasts: pd.DataFrame) -> go.Figure
     fig.add_trace(go.Scatter(
         x=hist["date"], y=hist["oni"], mode="lines", name="ONI (observed)",
         line=dict(color=COLORS["text"], width=2),
-        hovertemplate="%{x|%b %Y}<br>ONI: %{y:+.2f}°C<extra></extra>"))
+        hovertemplate="%{y:.2f} °C"))
 
     last_date, last_val = hist["date"].iloc[-1], hist["oni"].iloc[-1]
 
@@ -92,13 +92,13 @@ def build_fan_chart(history: pd.DataFrame, forecasts: pd.DataFrame) -> go.Figure
         fig.add_trace(go.Scatter(
             x=g["date"], y=g["mean"], mode="lines", name=f"{model} forecast",
             line=dict(color=color, width=2.4, dash="solid"),
-            hovertemplate="%{x|%b %Y}<br>" + model + ": %{y:+.2f}°C<extra></extra>"))
+            hovertemplate="%{y:.2f} °C"))
 
     style_figure(fig, height=480, margin=dict(l=60, r=30, t=50, b=90),
         title=dict(text="ONI forecast fan chart, model spread to 12 months",
                    font=dict(size=16)),
         yaxis=dict(title="ONI anomaly (°C)", gridcolor="rgba(138,148,166,0.12)"),
-        xaxis=dict(gridcolor="rgba(138,148,166,0.08)"),
+        xaxis=dict(gridcolor="rgba(138,148,166,0.08)", hoverformat="%b %Y"),
         legend=dict(orientation="h", yanchor="top", y=-0.14, x=0))
     return fig
 
@@ -115,7 +115,7 @@ def build_skill_chart(skill: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=grp["lead"], y=grp["acc"], mode="lines+markers", name=model,
             line=dict(color=color, width=2.2),
-            hovertemplate=model + " lead %{x}mo<br>ACC %{y:.3f}<extra></extra>"))
+            hovertemplate="%{y:.2f}"))
     style_figure(fig, height=320, margin=dict(t=78), title=dict(
         text="Forecast skill (ACC) vs lead, verified against persistence", font=dict(size=15)),
         yaxis=dict(title="Anomaly correlation (ACC)", range=[0, 1.02],
@@ -147,7 +147,7 @@ def build_variant_chart(df: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=grp["lead"], y=grp["acc"], mode="lines+markers", name=label,
             line=dict(color=colour, width=2.2),
-            hovertemplate=label + " lead %{x}mo<br>ACC %{y:.3f}<extra></extra>"))
+            hovertemplate="%{y:.2f}"))
     style_figure(fig, height=300, margin=dict(t=78), title=dict(
         text="Does the LSTM improve with more channels?, paired, identical span & seed",
         font=dict(size=15)),
@@ -217,7 +217,7 @@ def build_analog_chart(df: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=g["lead"], y=g["oni_fwd"], mode="lines+markers", name=label,
             line=dict(color=colour, width=2.2), marker=dict(size=5),
-            hovertemplate=f"{label}<br>+%{{x}} mo: %{{y:+.2f}}<extra></extra>"))
+            hovertemplate="%{y:.2f} °C"))
     for level in (0.5, -0.5):
         fig.add_hline(y=level, line=dict(color="rgba(138,148,166,0.35)", dash="dot"))
     style_figure(

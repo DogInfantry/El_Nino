@@ -17,6 +17,7 @@ Requires the Phase-1 caches (oni.parquet, commodities.parquet).
 from __future__ import annotations
 
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +31,7 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _ROOT / "data" / "process", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, load_commodities, load_oni, style_figure, setup_page  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_commodities, load_oni, setup_page, style_figure, url_keeper, url_pick  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 from granger_ccm import analyze  # noqa: E402
 from landing_causation import ALPHA as SURROGATE_ALPHA  # noqa: E402
@@ -69,11 +70,11 @@ def build_granger_chart(g_fwd: pd.DataFrame, g_rev: pd.DataFrame, name: str,
     fig = go.Figure()
     fig.add_trace(go.Bar(x=fwd["lag"], y=fwd["nlp"], marker_color=colors,
                          name=f"ONI → {name}",
-                         hovertemplate="lag %{x}mo<br>-log10(p)=%{y:.2f}<extra></extra>"))
+                         hovertemplate="%{y:.2f}"))
     fig.add_trace(go.Scatter(x=rev["lag"], y=rev["nlp"], mode="lines+markers",
                              line=dict(color=COLORS["el_nino"], width=1.6),
                              marker=dict(size=4), name=f"{name} → ONI (reverse)",
-                             hovertemplate="lag %{x}mo<br>-log10(p)=%{y:.2f}<extra></extra>"))
+                             hovertemplate="%{y:.2f}"))
     fig.add_hline(y=thresh, line=dict(color=COLORS["text"], width=1, dash="dash"),
                   annotation_text=f"p = {alpha:g}", annotation_position="top right",
                   annotation_font_color=COLORS["muted"], annotation_font_size=10)
@@ -94,7 +95,7 @@ def build_ccm_chart(ccm: pd.DataFrame, name: str) -> go.Figure:
         grp = ccm[ccm["direction"] == direction].sort_values("lib_size")
         fig.add_trace(go.Scatter(x=grp["lib_size"], y=grp["rho"], mode="lines+markers",
                                  line=dict(color=color, width=2.4), name=label,
-                                 hovertemplate=label + "<br>L=%{x}: rho=%{y:.3f}<extra></extra>"))
+                                 hovertemplate="ρ %{y:.2f}"))
     style_figure(fig, height=340, margin=dict(l=60, r=30, t=46, b=84),
         title=dict(text="Convergent Cross Mapping, skill vs library size", font=dict(size=15)),
         yaxis=dict(title="Cross-map skill ρ", gridcolor="rgba(138,148,166,0.12)"),
@@ -147,9 +148,14 @@ def _verdict(g_fwd, ccm, name, alpha) -> str:
             f"surrogate test:</b> {live}</span></div>")
 
 
+@lru_cache(maxsize=32)
+def _analysis(name: str, maxlag: int) -> dict:
+    """The live Granger + CCM pass, about 0.3 s. Changing α alone need not repeat it."""
+    return analyze(ONI, _commodity_series(name), maxlag=maxlag, mode="detrend")
+
+
 def build_panels(name: str, maxlag: int, alpha: float):
-    series = _commodity_series(name)
-    res = analyze(ONI, series, maxlag=maxlag, mode="detrend")
+    res = _analysis(name, maxlag)
     g_fwd, g_rev, ccm = (res["granger_oni_to_target"],
                          res["granger_target_to_oni"], res["ccm"])
     verdict = pn.pane.HTML(_verdict(g_fwd, ccm, name, alpha), css_classes=["enso-card"])
@@ -174,15 +180,22 @@ def build_app() -> pn.viewable.Viewable:
         "<p class='enso-subtitle'>Granger causality + Convergent Cross Mapping · "
         f"ONI vs commodity prices · index: <b style='color:{COLORS['teal']}'>ONI</b></p></div>")
 
-    commodity = pn.widgets.Select(name="Commodity", value="Wheat, US HRW",
+    lags, alphas = range(6, 25), [0.10, 0.05, 0.01]
+    commodity = pn.widgets.Select(name="Commodity",
+                                  value=url_pick("commodity", {c: c for c in ALL_COMMODITIES},
+                                                 "Wheat, US HRW"),
                                   options=ALL_COMMODITIES, sizing_mode="stretch_width")
     maxlag = pn.widgets.IntSlider(name="Max Granger lag (months)", start=6, end=24,
-                                  value=24, sizing_mode="stretch_width")
-    alpha = pn.widgets.Select(name="Significance α", value=0.05,
-                              options=[0.10, 0.05, 0.01], width=140)
+                                  value=url_pick("lag", {str(n): n for n in lags}, 24),
+                                  sizing_mode="stretch_width")
+    alpha = pn.widgets.Select(name="Significance α",
+                              value=url_pick("alpha", {str(a): a for a in alphas}, 0.05),
+                              options=alphas, width=140)
+    keeper = url_keeper(commodity=(commodity, "value", str),
+                        lag=(maxlag, "value_throttled", str), alpha=(alpha, "value", str))
     controls = pn.Column(commodity, pn.Row(maxlag, alpha), css_classes=["enso-card"])
 
-    panels = pn.bind(build_panels, name=commodity, maxlag=maxlag, alpha=alpha)
+    panels = pn.bind(build_panels, name=commodity, maxlag=maxlag.param.value_throttled, alpha=alpha)
 
     note = pn.pane.HTML(
         "<div class='enso-note'><b>Reading this honestly.</b> Series are linearly "
@@ -202,7 +215,7 @@ def build_app() -> pn.viewable.Viewable:
 
     return pn.Column(
         header, pn.Spacer(height=8), controls, pn.Spacer(height=8),
-        panels, pn.Spacer(height=8), note,
+        panels, pn.Spacer(height=8), note, keeper,
         styles={"background": COLORS["bg"], "padding": "22px",
                 "min-height": "100vh", "max-width": "1500px", "margin": "0 auto"})
 

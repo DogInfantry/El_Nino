@@ -14,6 +14,7 @@ Served in the HF Docker Space via the same module (see Dockerfile CMD).
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 import time
@@ -48,6 +49,12 @@ _ROUTE = {
 }
 
 
+# Bokeh's page template has no viewport tag, so phones laid the desk out at 980 px and
+# shrank it. The rule that stacks columns on a phone is in theme.BASE_CSS.
+PAGE_HEAD = ("{% block postamble %}<meta name='viewport' "
+             "content='width=device-width, initial-scale=1'>{% endblock %}")
+
+
 def _factory(stem: str):
     """Return a per-session builder for a page file.
 
@@ -73,11 +80,27 @@ def _factory(stem: str):
         finally:
             pn.viewable.Viewable.servable = orig
         root = captured[-1]
+        if pn.state.curdoc is not None:
+            pn.state.curdoc.template = PAGE_HEAD
         if stem != "00_landing":  # the landing draws the menu inside its command bar
             root.insert(0, pn.pane.HTML(nav_html(_ROUTE[stem]), margin=(0, 0, 12, 0)))
         return root
 
     return _build
+
+
+def titles() -> dict[str, str]:
+    """Browser-tab title per route, read from each page's ``servable(title=...)``.
+
+    Panel applies the title after the page is built, so it has to be known up front.
+    """
+    site = "ENSO Macro Risk Desk"
+    out = {}
+    for stem, slug in _ROUTE.items():
+        src = (PAGES / f"{stem}.py").read_text(encoding="utf-8")
+        name = re.findall(r'\.servable\(\s*title="([^"]+)"', src)[-1]
+        out[slug] = name if site in name else f"{name}, {site}"
+    return out
 
 
 def routes() -> dict:
@@ -151,6 +174,6 @@ if __name__ == "__main__":
         port=port,
         websocket_origin=[o.strip() for o in origin.split(",")],
         show=False,
-        title="ENSO Macro Risk Desk",
+        title=titles(),
         extra_patterns=api_patterns(),
     )

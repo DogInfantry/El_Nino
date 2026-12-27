@@ -27,7 +27,7 @@ _ROOT = _DASH_DIR.parent
 for p in (_DASH_DIR, _ROOT / "data" / "process", _ROOT / "data" / "ingest"):
     sys.path.insert(0, str(p))
 
-from theme import COLORS, CACHE_DIR, load_commodities, load_phases, setup_page  # noqa: E402
+from theme import COLORS, CACHE_DIR, load_commodities, load_phases, setup_page, url_keeper, url_pick  # noqa: E402
 from enso_phase_labeler import event_summary  # noqa: E402
 from pink_sheet import FOCUS_COMMODITIES  # noqa: E402
 
@@ -46,10 +46,11 @@ LANDMARK_FACTS: dict[int, dict] = {
 # Context: 21st-century cumulative ENSO losses projected up to ~$84T (C&M 2023).
 
 PHASE_NAME = {"El Nino": "El Niño", "La Nina": "La Niña"}
+_PHASE_URL = {"el-nino": "El Nino", "la-nina": "La Nina", "all": "All"}
 PHASE_COLOR = {"El Nino": COLORS["el_nino"], "La Nina": COLORS["la_nina"]}
 
 RAW_CSS = f"""
-.evt-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+.evt-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
   gap: 14px; }}
 .evt-card {{ background: {COLORS['surface']}; border: 1px solid rgba(138,148,166,0.12);
   border-radius: 14px; padding: 16px 18px; border-top: 3px solid var(--accent); }}
@@ -190,9 +191,12 @@ def build_app() -> pn.viewable.Viewable:
         "post-event commodity moves · economic cost (Callahan & Mankin 2023)</p></div>")
 
     phase = pn.widgets.RadioButtonGroup(
-        name="Phase", options={**{v: k for k, v in PHASE_NAME.items()}, "All": "All"}, value="El Nino",
+        name="Phase", options={**{v: k for k, v in PHASE_NAME.items()}, "All": "All"},
+        value=url_pick("phase", _PHASE_URL, "El Nino"),
         button_type="default")
 
+    keeper = url_keeper(
+        phase=(phase, "value", {v: k for k, v in _PHASE_URL.items()}.get))
     cards = pn.bind(build_cards, phase_filter=phase)
 
     note = pn.pane.HTML(
@@ -208,7 +212,7 @@ def build_app() -> pn.viewable.Viewable:
 
     return pn.Column(
         header, pn.Spacer(height=8), pn.Row(phase), pn.Spacer(height=8),
-        cards, pn.Spacer(height=10), note,
+        cards, pn.Spacer(height=10), note, keeper,
         styles={"background": COLORS["bg"], "padding": "22px",
                 "min-height": "100vh", "max-width": "1500px", "margin": "0 auto"})
 
